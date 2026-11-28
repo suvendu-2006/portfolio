@@ -114,8 +114,78 @@ select,
 .lm-word {
   font-family: var(--font-serif);
   font-weight: 500;
-  font-size: clamp(36px, 7vmin, 74px);
+  font-size: clamp(26px, 5.2vmin, 44px);
   color: rgb(var(--ink));
+}
+
+/* ============================================================
+   Hero sky — real aurora footage (Pexels License, stored in
+   public/videos/aurora.mp4) with CSS comets falling over it.
+   The veil keeps the letter matrix readable and fades the
+   footage into the page background at the bottom edge.
+   ============================================================ */
+.sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.sky__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sky__veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgb(var(--bg) / 0.45),
+    rgb(var(--bg) / 0.55) 70%,
+    rgb(var(--bg) / 0.92)
+  );
+}
+
+/* comets — brief streaks with a glowing head, occasional (long
+   gaps between passes), diagonal top-left → bottom-right */
+.comets i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 150px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.9));
+  filter: drop-shadow(0 0 6px rgb(255 255 255 / 0.55));
+  opacity: 0;
+  transform: translate3d(-15vw, -12vh, 0) rotate(44deg);
+  animation: comet-fall 11s ease-in infinite;
+}
+.comets i:nth-child(1) { animation-delay: 1.5s; }
+.comets i:nth-child(2) { width: 110px; top: 8%; left: 20%; animation-delay: 5s; animation-duration: 13s; }
+.comets i:nth-child(3) { width: 180px; top: 2%; left: 45%; animation-delay: 8.5s; animation-duration: 9s; }
+.comets i:nth-child(4) { width: 90px; top: 15%; left: 70%; animation-delay: 13s; animation-duration: 15s; }
+
+@keyframes comet-fall {
+  0%   { transform: translate3d(-15vw, -12vh, 0) rotate(44deg); opacity: 0; }
+  4%   { opacity: 1; }
+  10%  { transform: translate3d(55vw, 50vh, 0) rotate(44deg); opacity: 0.9; }
+  13%  { transform: translate3d(72vw, 66vh, 0) rotate(44deg); opacity: 0; }
+  100% { transform: translate3d(72vw, 66vh, 0) rotate(44deg); opacity: 0; }
+}
+
+/* the dark footage belongs to the dark sky — light theme keeps the clean hero */
+[data-theme="light"] .sky {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky__video,
+  .comets {
+    display: none;
+  }
 }
 
 /* film-grain texture over the whole page (static, pointer-transparent) */
@@ -165,6 +235,27 @@ select,
 .group:hover .ghost-index {
   color: rgb(var(--accent));
   -webkit-text-stroke-color: transparent;
+}
+
+/* ink-fill text — outlined text inks itself solid while scrolling in;
+   --ink-fill (0→1) is driven by components/ink-fill.tsx + footer-wordmark */
+.ink-fill {
+  color: transparent;
+  -webkit-text-stroke: 1.25px rgb(var(--ink) / 0.8);
+  background-image: linear-gradient(rgb(var(--ink)), rgb(var(--ink)));
+  background-repeat: no-repeat;
+  background-size: calc(var(--ink-fill, 1) * 100%) 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+/* the accent serif word keeps its mint fill — never outline it */
+.ink-fill .text-accent {
+  -webkit-text-stroke: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ink-fill {
+    --ink-fill: 1;
+  }
 }
 
 /* giant outlined footer wordmark */
@@ -303,6 +394,66 @@ footer {
   100% {
     transform: translateX(130%) skewX(-12deg);
     opacity: 0;
+  }
+}
+
+/* ============================================================
+   Micro-animations — tiny, color/light-only touches. All pure
+   CSS, all silenced by prefers-reduced-motion (global rule).
+   ============================================================ */
+
+/* blinking terminal cursor after the coordinates */
+.blink-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  margin-left: 6px;
+  vertical-align: -0.15em;
+  background: rgb(var(--accent) / 0.75);
+  animation: blink-cursor 1.1s steps(2, start) infinite;
+}
+@keyframes blink-cursor {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* the "~ psst" hint pill breathes with a soft mint glow */
+.terminal-hint {
+  animation: hint-breathe 4.5s ease-in-out infinite;
+}
+@keyframes hint-breathe {
+  0%,
+  100% {
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+  }
+  50% {
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 0 18px 2px rgb(var(--accent) / 0.18);
+  }
+}
+
+/* OPEN TO WORK ribbon — a white glint sweeps across every few seconds */
+.hero-slide a {
+  position: relative;
+  overflow: hidden;
+}
+.hero-slide a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 32%, rgb(255 255 255 / 0.4) 50%, transparent 68%);
+  transform: translateX(-130%);
+  animation: ribbon-sheen 6.5s ease-in-out infinite;
+}
+@keyframes ribbon-sheen {
+  0%,
+  60% {
+    transform: translateX(-130%);
+  }
+  85%,
+  100% {
+    transform: translateX(130%);
   }
 }
 

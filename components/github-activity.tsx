@@ -5,6 +5,7 @@ import { githubUser } from "@/data/content";
 import fallbackContributions from "@/data/github-contributions-fallback.json";
 import { HairLine } from "@/components/hairline";
 import { MaskReveal } from "@/components/mask-reveal";
+import { InkFill } from "@/components/ink-fill";
 import { DrawLine } from "@/components/draw-line";
 import { CodingStatus } from "@/components/coding-status";
 
@@ -230,12 +231,14 @@ export function GithubActivity() {
         </p>
         <h2 className="text-balance font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
           <MaskReveal delay={0.08}>
-            Consistent by{" "}
-            <span className="relative inline-block font-serif font-medium text-accent">
-              habit
-              <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.5} />
-            </span>
-            .
+            <InkFill>
+              Consistent by{" "}
+              <span className="relative inline-block font-serif font-medium text-accent">
+                habit
+                <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.5} />
+              </span>
+              .
+            </InkFill>
           </MaskReveal>
         </h2>
         <p className="mb-8 mt-3 max-w-xl text-base leading-relaxed text-soft sm:mb-10">

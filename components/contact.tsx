@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MaskReveal } from "@/components/mask-reveal";
+import { InkFill } from "@/components/ink-fill";
 import { Reveal } from "@/components/reveal";
 import { Scramble } from "@/components/scramble";
 import { DrawLine } from "@/components/draw-line";
@@ -72,11 +73,13 @@ export function Contact() {
             </p>
             <h2 className="text-balance font-display text-4xl font-extrabold tracking-tight text-ink sm:text-5xl lg:text-6xl">
               <MaskReveal delay={0.08}>
-                Let&rsquo;s build{" "}
-                <span className="relative inline-block font-serif font-medium text-accent">
-                  something
-                  <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.55} />
-                </span>
+                <InkFill>
+                  Let&rsquo;s build{" "}
+                  <span className="relative inline-block font-serif font-medium text-accent">
+                    something
+                    <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.55} />
+                  </span>
+                </InkFill>
               </MaskReveal>
             </h2>
             <p className="mt-3 text-base leading-relaxed text-soft">

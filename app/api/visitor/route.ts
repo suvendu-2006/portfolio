@@ -23,6 +23,16 @@ function getRedis(): Redis | null {
   return new Redis({ url, token });
 }
 
+function parseBrowser(ua: string): string {
+  if (!ua) return "Other";
+  if (/edg/i.test(ua)) return "Edge";
+  if (/opr|opera/i.test(ua)) return "Opera";
+  if (/chrome|chromium|crios/i.test(ua)) return "Chrome";
+  if (/firefox|fxios/i.test(ua)) return "Firefox";
+  if (/safari/i.test(ua) && !/chrome/i.test(ua)) return "Safari";
+  return "Other";
+}
+
 async function hashString(str: string): Promise<string> {
   const enc = new TextEncoder().encode(str);
   const buf = await crypto.subtle.digest("SHA-256", enc);
@@ -50,18 +60,22 @@ export async function GET(req: Request) {
         return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
       await redis.del("portfolio:unique_visitors");
+      await redis.del("portfolio:visitor_browsers");
       await redis.set("portfolio:visitor_count", 0);
       return NextResponse.json({
         ok: true,
         message: "Reset visitor counter to 0 for real tracking",
         count: 0,
+        browsers: {},
         configured: true,
       });
     }
 
     const current = (await redis.get<number>("portfolio:visitor_count")) ?? BASE_START_COUNT;
+    const browsers = (await redis.hgetall<Record<string, number>>("portfolio:visitor_browsers")) ?? {};
     return NextResponse.json({
       count: current,
+      browsers,
       configured: true,
     });
   } catch (err) {
@@ -128,6 +142,9 @@ export async function POST(req: Request) {
       await redis.sadd("portfolio:unique_visitors", hash);
       // Increment total unique visitor counter
       count = await redis.incr("portfolio:visitor_count");
+      // Record browser breakdown
+      const browser = parseBrowser(userAgent);
+      await redis.hincrby("portfolio:visitor_browsers", browser, 1);
       isNew = true;
     }
 

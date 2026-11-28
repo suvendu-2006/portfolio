@@ -64,7 +64,14 @@ export function Terminal() {
           const res = await fetch("/api/visitor");
           const d = await res.json();
           const num = typeof d.count === "number" ? d.count.toLocaleString("en-US") : "1";
-          return [ok(`you are unique visitor #${num}`, "/#contact")];
+          const resLines: Line[] = [ok(`you are unique visitor #${num}`, "/#contact")];
+          if (d.browsers && typeof d.browsers === "object" && Object.keys(d.browsers).length > 0) {
+            const list = Object.entries(d.browsers)
+              .map(([b, c]) => `${b}: ${c}`)
+              .join(" · ");
+            resLines.push(out(`browsers: ${list}`));
+          }
+          return resLines;
         } catch {
           return [ok("you are visitor #1", "/#contact")];
         }
@@ -248,7 +255,7 @@ export function Terminal() {
           setOpen(true);
         }}
         aria-label="Open terminal"
-        className={`fixed bottom-8 sm:bottom-10 left-1/2 -translate-x-1/2 z-[105] hidden items-center gap-2 rounded-full border border-line bg-panel/90 px-4 py-2 font-mono text-[11px] text-muted shadow-lg backdrop-blur transition-all duration-500 hover:border-accent/50 hover:text-accent sm:flex ${
+        className={`terminal-hint fixed bottom-8 sm:bottom-10 left-1/2 -translate-x-1/2 z-[105] hidden items-center gap-2 rounded-full border border-line bg-panel/90 px-4 py-2 font-mono text-[11px] text-muted shadow-lg backdrop-blur transition-all duration-500 hover:border-accent/50 hover:text-accent sm:flex ${
           hintVisible ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-2 opacity-0"
         }`}
       >

@@ -1,5 +1,6 @@
 import { about, site } from "@/data/content";
 import { MaskReveal } from "@/components/mask-reveal";
+import { InkFill } from "@/components/ink-fill";
 import { Reveal } from "@/components/reveal";
 import { Scramble } from "@/components/scramble";
 import { DrawLine } from "@/components/draw-line";
@@ -17,11 +18,13 @@ export function About() {
             </p>
             <h2 className="text-balance font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
               <MaskReveal delay={0.08}>
-                About{" "}
-                <span className="relative inline-block font-serif font-medium text-accent">
-                  me
-                  <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.5} />
-                </span>
+                <InkFill>
+                  About{" "}
+                  <span className="relative inline-block font-serif font-medium text-accent">
+                    me
+                    <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.5} />
+                  </span>
+                </InkFill>
               </MaskReveal>
             </h2>
           </Reveal>

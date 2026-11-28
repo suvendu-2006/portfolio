@@ -3,13 +3,13 @@
 import { useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 import { LetterMatrix } from "@/components/letter-matrix";
-import { site } from "@/data/content";
 
 const at = (d: string) => ({ "--d": d }) as CSSProperties;
 
 export function Hero() {
   // the whole hero sinks and fades as you scroll away — cinematic exit
   const heroRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -35,15 +35,110 @@ export function Hero() {
     };
   }, []);
 
+  // keep the aurora playing no matter what: resume after tab switches,
+  // stalls, suspend events, or a frozen frame (watchdog seeks back)
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const kick = () => {
+      const p = v.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && v.paused) kick();
+    };
+    const onStalled = () => kick();
+    const onSuspend = () => kick();
+    const onEnded = () => {
+      v.currentTime = 0;
+      kick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    v.addEventListener("stalled", onStalled);
+    v.addEventListener("suspend", onSuspend);
+    v.addEventListener("ended", onEnded);
+
+    let lastTime = -1;
+    let stuck = 0;
+    const watchdog = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      if (v.readyState < 2) return; // still buffering — give it room
+      if (v.paused || v.ended) {
+        stuck = 0;
+        kick();
+        return;
+      }
+      if (Math.abs(v.currentTime - lastTime) < 0.01) {
+        stuck += 1;
+        if (stuck >= 2) {
+          stuck = 0;
+          v.currentTime = 0.001;
+          kick();
+        }
+      } else {
+        stuck = 0;
+      }
+      lastTime = v.currentTime;
+    }, 2500);
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      v.removeEventListener("stalled", onStalled);
+      v.removeEventListener("suspend", onSuspend);
+      v.removeEventListener("ended", onEnded);
+      window.clearInterval(watchdog);
+    };
+  }, []);
+
   return (
     <section
       className="relative flex min-h-svh flex-col overflow-hidden"
       aria-label="Introduction"
     >
       <div ref={heroRef} className="relative flex min-h-svh flex-1 flex-col overflow-hidden">
+        {/* real aurora footage + falling comets — the hero sky.
+            Footage: Pexels #28492331 (Pexels License — free, no attribution). */}
+        <div className="sky" aria-hidden="true">
+          <video
+            ref={videoRef}
+            className="sky__video"
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="auto"
+            src="/videos/aurora.mp4"
+          />
+          <div className="sky__veil" />
+          <div className="comets">
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
+        </div>
+
         <div className="hero-in absolute inset-0" style={at("0.05s")}>
           <LetterMatrix rows={4} cols={7} words={{ 1: "SUVENDU" }} />
         </div>
+
+        {/* role side labels — previous position: vertically centered, floating */}
+        <p
+          aria-hidden="true"
+          className="hero-track absolute left-16 top-1/2 hidden -translate-y-1/2 text-sm text-muted sm:block sm:left-24 sm:text-base lg:left-28"
+          style={at("0.65s")}
+        >
+          Machine
+        </p>
+        <p
+          aria-hidden="true"
+          className="hero-track absolute right-16 top-1/2 hidden -translate-y-1/2 text-sm text-muted sm:block sm:right-24 sm:text-base lg:right-28"
+          style={at("0.65s")}
+        >
+          Learning
+        </p>
 
         {/* vertical ribbon — pulled in from the edge so it's fully visible */}
         <div
@@ -65,22 +160,6 @@ export function Hero() {
           style={at("0.2s")}
         />
 
-        {/* role side labels — desktop only, they crowd the word on phones */}
-        <p
-          aria-hidden="true"
-          className="hero-track absolute left-16 top-1/2 hidden -translate-y-1/2 text-sm text-muted sm:block sm:left-24 sm:text-base lg:left-28"
-          style={at("0.65s")}
-        >
-          Machine
-        </p>
-        <p
-          aria-hidden="true"
-          className="hero-track absolute right-16 top-1/2 hidden -translate-y-1/2 text-sm text-muted sm:block sm:right-24 sm:text-base lg:right-28"
-          style={at("0.65s")}
-        >
-          Learning
-        </p>
-
         {/* corner details, Aki-style */}
         <div
           className="hero-in absolute bottom-6 left-5 text-[13px] leading-relaxed sm:bottom-10 sm:left-8 lg:left-11 lg:bottom-12 lg:text-base"
@@ -92,6 +171,7 @@ export function Hero() {
           </p>
           <p className="mt-1.5 text-[10px] font-medium uppercase tracking-[0.18em] text-muted">
             20.29° N · 85.82° E
+            <span className="blink-cursor" aria-hidden="true" />
           </p>
         </div>
         <div
@@ -105,14 +185,6 @@ export function Hero() {
           </p>
           <p className="text-ink">&amp; Cricket</p>
         </div>
-
-        {/* education line */}
-        <p
-          className="hero-in absolute inset-x-0 bottom-[max(108px,15vh)] mx-auto w-fit px-4 text-center text-xs text-muted sm:text-[13px]"
-          style={at("0.75s")}
-        >
-          {`${site.branch} · ${site.college} · ${site.location}`}
-        </p>
       </div>
     </section>
   );

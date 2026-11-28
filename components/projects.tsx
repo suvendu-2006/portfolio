@@ -2,9 +2,11 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { projects, type Project } from "@/data/content";
 import { MaskReveal } from "@/components/mask-reveal";
+import { InkFill } from "@/components/ink-fill";
 import { Reveal } from "@/components/reveal";
 import { Scramble } from "@/components/scramble";
 import { DrawLine } from "@/components/draw-line";
@@ -57,11 +59,13 @@ export function Projects() {
         </div>
         <h2 className="mb-3 text-balance font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl lg:text-5xl">
           <MaskReveal delay={0.08}>
-            Things I&rsquo;ve{" "}
-            <span className="relative inline-block font-serif font-medium text-accent">
-              shipped
-              <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.5} />
-            </span>
+            <InkFill>
+              Things I&rsquo;ve{" "}
+              <span className="relative inline-block font-serif font-medium text-accent">
+                shipped
+                <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.5} />
+              </span>
+            </InkFill>
           </MaskReveal>
         </h2>
         <p className="mb-10 max-w-xl text-base leading-relaxed text-soft sm:mb-14">
@@ -81,7 +85,7 @@ export function Projects() {
                 }}
                 aria-haspopup="dialog"
                 aria-label={`Open the ${project.name} case study`}
-                className="spotlight group isolate flex h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-panel text-left transition-all duration-300 ease-out hover:-translate-y-1 hover:border-accent/50 hover:shadow-[0_18px_40px_-24px_rgba(0,0,0,0.55)]"
+                className="spotlight group isolate flex h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-panel text-left transition-all duration-300 ease-out hover:border-accent/50 hover:shadow-[0_18px_40px_-24px_rgba(0,0,0,0.55)]"
               >
                 <figure className="card-shine relative aspect-[4/3] overflow-hidden rounded-t-[11px] border-b border-line bg-[#0c0b0a]">
                   <span
@@ -160,6 +164,10 @@ export function Projects() {
 function ProjectModal({ project, onClose }: { project: Project | null; onClose: () => void }) {
   const reduced = useReducedMotion();
   const closeRef = useRef<HTMLButtonElement>(null);
+  // portal the overlay to document.body — the page content is wrapped in a
+  // scroll-skew transform container, which would otherwise trap position:fixed
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     if (!project) return;
@@ -175,7 +183,8 @@ function ProjectModal({ project, onClose }: { project: Project | null; onClose: 
     };
   }, [project, onClose]);
 
-  return (
+  if (!mounted) return null;
+  return createPortal(
     <AnimatePresence>
       {project ? (
         <m.div
@@ -327,6 +336,7 @@ function ProjectModal({ project, onClose }: { project: Project | null; onClose: 
           </m.div>
         </m.div>
       ) : null}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

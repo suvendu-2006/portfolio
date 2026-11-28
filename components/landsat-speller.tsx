@@ -1,15 +1,20 @@
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import QRCode from "qrcode";
 import { landsatCatalog, LandsatItem } from "@/data/landsat";
 import { Reveal } from "@/components/reveal";
 import { HairLine } from "@/components/hairline";
+import { MaskReveal } from "@/components/mask-reveal";
+import { InkFill } from "@/components/ink-fill";
+import { DrawLine } from "@/components/draw-line";
 
 export function LandsatSpeller() {
-  const [text, setText] = useState("SHUV");
-  const [inputValue, setInputValue] = useState("SHUV");
+  // no default name — the surprise belongs to the visitor, they spell their own
+  const [text, setText] = useState("");
+  const [inputValue, setInputValue] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [variantOffsets, setVariantOffsets] = useState<Record<number, number>>({});
   const [isExporting, setIsExporting] = useState(false);
@@ -280,8 +285,15 @@ export function LandsatSpeller() {
         <Reveal>
           <div className="text-center">
             <h2 className="font-display text-4xl font-extrabold tracking-tight text-ink sm:text-6xl lg:text-7xl">
-              wanna see a{" "}
-              <span className="font-serif font-medium text-accent">surprise</span>
+              <MaskReveal delay={0.08}>
+                <InkFill>
+                  wanna see a{" "}
+                  <span className="relative inline-block font-serif font-medium text-accent">
+                    surprise
+                    <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.5} />
+                  </span>
+                </InkFill>
+              </MaskReveal>
             </h2>
           </div>
         </Reveal>
@@ -447,7 +459,8 @@ export function LandsatSpeller() {
             <button
               type="button"
               onClick={shuffleAll}
-              className="ml-1.5 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-line/80 bg-panel text-muted hover:border-accent hover:bg-bg hover:text-ink transition-colors"
+              disabled={cards.length === 0}
+              className="ml-1.5 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-line/80 bg-panel text-muted transition-colors enabled:hover:border-accent enabled:hover:bg-bg enabled:hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
               title="Shuffle all letter variations"
               aria-label="Shuffle variations"
             >
@@ -472,7 +485,8 @@ export function LandsatSpeller() {
             <button
               type="button"
               onClick={handleOpenQr}
-              className="ml-1.5 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-line/80 bg-panel text-muted hover:border-accent hover:bg-bg hover:text-ink transition-colors"
+              disabled={cards.length === 0}
+              className="ml-1.5 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-line/80 bg-panel text-muted transition-colors enabled:hover:border-accent enabled:hover:bg-bg enabled:hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
               title="Generate QR code to share"
               aria-label="Generate QR code"
             >
@@ -591,8 +605,10 @@ export function LandsatSpeller() {
         </div>
       </div>
 
-      {/* QR Code Share Modal */}
-      {isQrModalOpen && (
+      {/* QR Code Share Modal — portaled so the scroll-skew wrapper's
+          transform can't trap position:fixed */}
+      {isQrModalOpen &&
+        createPortal(
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md animate-in fade-in duration-200"
           onClick={() => setIsQrModalOpen(false)}
@@ -726,7 +742,8 @@ export function LandsatSpeller() {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </section>
   );

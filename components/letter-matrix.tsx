@@ -166,12 +166,93 @@ export function LetterMatrix({
       };
     }
 
+    // cursor ripple — letters near the pointer tint toward the accent color,
+    // leaving a soft phosphor trail (the existing 0.4s color transition does
+    // the smoothing). Color-only: the letters never move. The loop wakes on
+    // pointer movement and stops itself when the influence settles.
+    let removeRipple: (() => void) | null = null;
+    if (!reduced && window.matchMedia("(pointer: fine)").matches) {
+      const letters = [...ghosts, ...words_];
+      const RADIUS = 140;
+      let mx = -99999, my = -99999, raf = 0, active = false;
+
+      const paint = () => {
+        // theme colors live as RGB triplets ("95 189 170") in the CSS vars
+        const triplet = (name: string, fb: [number, number, number]) => {
+          const v = getComputedStyle(document.documentElement)
+            .getPropertyValue(name)
+            .trim()
+            .split(/\s+/)
+            .map(Number);
+          return v.length === 3 && v.every(Number.isFinite) ? v : fb;
+        };
+        const a = triplet("--accent", [95, 189, 170]);
+        const ghost = triplet("--muted", [122, 122, 130]);
+        const ink = triplet("--ink", [244, 244, 245]);
+
+        // read all letter positions first (one layout pass), then write colors
+        const rects = letters.map((s) => s.getBoundingClientRect());
+        letters.forEach((s, i) => {
+          const r = rects[i];
+          const d = Math.hypot(r.left + r.width / 2 - mx, r.top + r.height / 2 - my);
+          const inf = Math.max(0, 1 - d / RADIUS);
+          const eased = inf * inf * (3 - 2 * inf); // smoothstep falloff
+          if (eased > 0.02) {
+            // serif word letters start from ink, ghost letters from muted
+            const base = s.classList.contains("lm-word") ? ink : ghost;
+            const mix = (k: number) => Math.round(base[k] + (a[k] - base[k]) * eased);
+            s.style.color = `rgb(${mix(0)} ${mix(1)} ${mix(2)})`;
+          } else if (s.style.color) {
+            s.style.color = ""; // fall back to the stylesheet color
+          }
+        });
+      };
+
+      const loop = () => {
+        paint();
+        // keep painting while any letter still carries influence
+        const stillClose = letters.some((s) => s.style.color !== "");
+        if (!stillClose) {
+          active = false;
+          raf = 0;
+          return;
+        }
+        raf = requestAnimationFrame(loop);
+      };
+      const wake = () => {
+        if (!raf) raf = requestAnimationFrame(loop);
+      };
+      const onMove = (e: PointerEvent) => {
+        mx = e.clientX;
+        my = e.clientY;
+        // skip all work while the hero is off-screen
+        if (container.getBoundingClientRect().bottom > 0) {
+          active = true;
+          wake();
+        }
+      };
+      const onLeave = () => {
+        mx = -99999;
+        my = -99999;
+        if (active) wake();
+      };
+      window.addEventListener("pointermove", onMove, { passive: true });
+      document.documentElement.addEventListener("pointerleave", onLeave);
+      removeRipple = () => {
+        window.removeEventListener("pointermove", onMove);
+        document.documentElement.removeEventListener("pointerleave", onLeave);
+        cancelAnimationFrame(raf);
+        letters.forEach((s) => (s.style.color = ""));
+      };
+    }
+
     return () => {
       cleanupTimers.forEach((t) => {
         clearInterval(t);
         clearTimeout(t);
       });
       removeParallax?.();
+      removeRipple?.();
       container.innerHTML = "";
     };
   }, [rows, cols, words]);

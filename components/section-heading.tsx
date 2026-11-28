@@ -1,5 +1,6 @@
 import { MaskReveal } from "@/components/mask-reveal";
 import { Reveal } from "@/components/reveal";
+import { InkFill } from "@/components/ink-fill";
 
 export function SectionHeading({
   index,
@@ -16,7 +17,9 @@ export function SectionHeading({
         {index}
       </p>
       <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
-        <MaskReveal delay={0.08}>{title}</MaskReveal>
+        <MaskReveal delay={0.08}>
+          <InkFill>{title}</InkFill>
+        </MaskReveal>
       </h2>
       {description ? <p className="mt-3 text-base leading-relaxed text-soft">{description}</p> : null}
     </Reveal>
