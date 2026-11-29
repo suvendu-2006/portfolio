@@ -40,6 +40,8 @@ export function Hero() {
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+    v.muted = true;
+    v.defaultMuted = true;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const kick = () => {
@@ -103,12 +105,17 @@ export function Hero() {
         <div className="sky" aria-hidden="true">
           <video
             ref={videoRef}
-            className="sky__video"
+            className="sky__video pointer-events-none select-none"
             autoPlay
             muted
             loop
             playsInline
+            controls={false}
+            disablePictureInPicture
+            disableRemotePlayback
             preload="auto"
+            tabIndex={-1}
+            aria-hidden="true"
             src="/videos/aurora.mp4"
           />
           <div className="sky__veil" />

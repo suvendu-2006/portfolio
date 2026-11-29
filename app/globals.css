@@ -137,6 +137,20 @@ select,
   width: 100%;
   height: 100%;
   object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+.sky__video::-webkit-media-controls,
+.sky__video::-webkit-media-controls-enclosure,
+.sky__video::-webkit-media-controls-panel,
+.sky__video::-webkit-media-controls-play-button,
+.sky__video::-webkit-media-controls-start-playback-button,
+.sky__video::-webkit-media-controls-overlay-play-button {
+  display: none !important;
+  -webkit-appearance: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 .sky__veil {
   position: absolute;
