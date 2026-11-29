@@ -7,39 +7,14 @@ import { LetterMatrix } from "@/components/letter-matrix";
 const at = (d: string) => ({ "--d": d }) as CSSProperties;
 
 export function Hero() {
-  // the whole hero sinks and fades as you scroll away — cinematic exit
-  const heroRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let raf = 0;
-    const onScroll = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        const y = window.scrollY;
-        const vh = window.innerHeight;
-        if (y <= vh && heroRef.current) {
-          const p = y / vh;
-          heroRef.current.style.transform = `translate3d(0, ${y * 0.35}px, 0)`;
-          heroRef.current.style.opacity = String(1 - p * 0.9);
-        }
-      });
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, []);
 
   // auto-plays seamlessly across all browsers (including Safari & iOS)
   // without any native play/pause buttons, media bars, or overlays
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+
     v.muted = true;
     v.defaultMuted = true;
     v.playsInline = true;
@@ -48,56 +23,39 @@ export function Hero() {
     v.setAttribute("webkit-playsinline", "");
     v.removeAttribute("controls");
 
-    const onPlaying = () => {
-      v.style.display = "block";
-      v.style.opacity = "1";
-    };
-
     const playVideo = () => {
       v.muted = true;
       const p = v.play();
       if (p && typeof p.catch === "function") {
-        p.then(onPlaying).catch(() => {
-          // If Safari blocks autoplay (e.g. Low Power Mode or browser setting),
-          // hide the element so WebKit NEVER renders the native gray play button overlay!
-          v.style.opacity = "0";
-          v.style.display = "none";
-        });
+        p.catch(() => {});
       }
     };
 
-    v.addEventListener("playing", onPlaying);
-
-    if (v.readyState >= 2) {
-      playVideo();
-    } else {
-      v.addEventListener("canplay", playVideo, { once: true });
-      v.addEventListener("loadeddata", playVideo, { once: true });
-    }
+    playVideo();
 
     const onVisible = () => {
-      if (document.visibilityState === "visible") playVideo();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-
-    const onUserInteract = () => {
-      if (v.paused) {
-        v.style.display = "block";
+      if (document.visibilityState === "visible" && v.paused) {
         playVideo();
       }
     };
-    window.addEventListener("pointerdown", onUserInteract, { passive: true });
-    window.addEventListener("touchstart", onUserInteract, { passive: true });
-    window.addEventListener("scroll", onUserInteract, { passive: true });
-    window.addEventListener("keydown", onUserInteract, { passive: true });
+    document.addEventListener("visibilitychange", onVisible);
+
+    const onPause = () => {
+      if (document.visibilityState === "visible" && v.paused) {
+        playVideo();
+      }
+    };
+    v.addEventListener("pause", onPause);
+
+    const onFirstTouch = () => {
+      if (v.paused) playVideo();
+    };
+    window.addEventListener("pointerdown", onFirstTouch, { once: true, passive: true });
 
     return () => {
-      v.removeEventListener("playing", onPlaying);
       document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("pointerdown", onUserInteract);
-      window.removeEventListener("touchstart", onUserInteract);
-      window.removeEventListener("scroll", onUserInteract);
-      window.removeEventListener("keydown", onUserInteract);
+      v.removeEventListener("pause", onPause);
+      window.removeEventListener("pointerdown", onFirstTouch);
     };
   }, []);
 
@@ -106,13 +64,13 @@ export function Hero() {
       className="relative flex min-h-svh flex-col overflow-hidden"
       aria-label="Introduction"
     >
-      <div ref={heroRef} className="relative flex min-h-svh flex-1 flex-col overflow-hidden">
+      <div className="relative flex min-h-svh flex-1 flex-col overflow-hidden">
         {/* real aurora footage + falling comets — the hero sky */}
         <div className="sky" aria-hidden="true">
           <video
             ref={videoRef}
-            className="sky__video pointer-events-none select-none transition-opacity duration-700"
-            style={{ opacity: 0 }}
+            className="sky__video pointer-events-none select-none"
+            autoPlay
             muted
             loop
             playsInline
