@@ -9,7 +9,7 @@ const at = (d: string) => ({ "--d": d }) as CSSProperties;
 export function Hero() {
   // the whole hero sinks and fades as you scroll away — cinematic exit
   const heroRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -35,62 +35,73 @@ export function Hero() {
     };
   }, []);
 
-  // keep the aurora playing no matter what: resume after tab switches,
-  // stalls, suspend events, or a frozen frame (watchdog seeks back)
+  // render the aurora video onto a canvas — completely eliminates all native
+  // browser media overlays, play/pause controls, and extension buttons
   useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.muted = true;
-    v.defaultMuted = true;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const v = document.createElement("video");
+    v.src = "/videos/aurora.mp4";
+    v.muted = true;
+    v.defaultMuted = true;
+    v.loop = true;
+    v.playsInline = true;
+    v.setAttribute("playsinline", "");
+    v.setAttribute("webkit-playsinline", "");
+    v.preload = "auto";
+
+    let animId = 0;
+    let isRunning = true;
+
+    const render = () => {
+      if (!isRunning) return;
+      if (v.readyState >= 2 && !v.paused && !v.ended) {
+        ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+      }
+      animId = requestAnimationFrame(render);
+    };
+
     const kick = () => {
+      v.muted = true;
       const p = v.play();
       if (p && typeof p.catch === "function") p.catch(() => {});
     };
-    const onVisible = () => {
-      if (document.visibilityState === "visible" && v.paused) kick();
-    };
-    const onStalled = () => kick();
-    const onSuspend = () => kick();
-    const onEnded = () => {
-      v.currentTime = 0;
-      kick();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    v.addEventListener("stalled", onStalled);
-    v.addEventListener("suspend", onSuspend);
-    v.addEventListener("ended", onEnded);
 
-    let lastTime = -1;
-    let stuck = 0;
-    const watchdog = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      if (v.readyState < 2) return; // still buffering — give it room
-      if (v.paused || v.ended) {
-        stuck = 0;
+    v.addEventListener("canplay", kick);
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
         kick();
-        return;
-      }
-      if (Math.abs(v.currentTime - lastTime) < 0.01) {
-        stuck += 1;
-        if (stuck >= 2) {
-          stuck = 0;
-          v.currentTime = 0.001;
-          kick();
-        }
       } else {
-        stuck = 0;
+        v.pause();
       }
-      lastTime = v.currentTime;
-    }, 2500);
+    };
+
+    document.addEventListener("visibilitychange", onVisible);
+
+    const onUserInteract = () => {
+      if (v.paused) kick();
+    };
+    window.addEventListener("pointerdown", onUserInteract, { once: true, passive: true });
+    window.addEventListener("scroll", onUserInteract, { once: true, passive: true });
+
+    kick();
+    animId = requestAnimationFrame(render);
 
     return () => {
+      isRunning = false;
+      cancelAnimationFrame(animId);
       document.removeEventListener("visibilitychange", onVisible);
-      v.removeEventListener("stalled", onStalled);
-      v.removeEventListener("suspend", onSuspend);
-      v.removeEventListener("ended", onEnded);
-      window.clearInterval(watchdog);
+      window.removeEventListener("pointerdown", onUserInteract);
+      window.removeEventListener("scroll", onUserInteract);
+      v.pause();
+      v.src = "";
+      v.load();
     };
   }, []);
 
@@ -100,23 +111,13 @@ export function Hero() {
       aria-label="Introduction"
     >
       <div ref={heroRef} className="relative flex min-h-svh flex-1 flex-col overflow-hidden">
-        {/* real aurora footage + falling comets — the hero sky.
-            Footage: Pexels #28492331 (Pexels License — free, no attribution). */}
+        {/* real aurora footage painted on canvas + falling comets — the hero sky */}
         <div className="sky" aria-hidden="true">
-          <video
-            ref={videoRef}
+          <canvas
+            ref={canvasRef}
             className="sky__video pointer-events-none select-none"
-            autoPlay
-            muted
-            loop
-            playsInline
-            controls={false}
-            disablePictureInPicture
-            disableRemotePlayback
-            preload="auto"
-            tabIndex={-1}
-            aria-hidden="true"
-            src="/videos/aurora.mp4"
+            width={1280}
+            height={720}
           />
           <div className="sky__veil" />
           <div className="comets">
