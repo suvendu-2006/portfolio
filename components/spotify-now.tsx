@@ -76,9 +76,12 @@ export function SpotifyBrand() {
     }
   }, []);
 
+  const lastPollRef = useRef(0);
+
   const poll = useCallback(async () => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
+    lastPollRef.current = Date.now();
     try {
       const res = await fetch(`/api/spotify?_t=${Date.now()}`, {
         cache: "no-store",
@@ -125,11 +128,11 @@ export function SpotifyBrand() {
   }, []);
 
   /**
-   * REAL-TIME ADAPTIVE POLLING STRATEGY:
-   * - Tab visible + playing: poll every 2.5s (with transition snap at track end)
-   * - Tab visible + idle/paused: poll every 3.5s
-   * - Tab hidden/background: 0 polling (preserves 100% battery, 0 CPU/jank)
-   * - Immediate poll on visibility change or window focus
+   * SUSTAINABLE REAL-TIME POLLING STRATEGY:
+   * - Tab visible + playing: poll every 15s (respects Spotify API quota while staying responsive)
+   * - Tab visible + idle/paused: poll every 45s
+   * - Tab hidden/background: 0 polling (preserves battery & rate limits)
+   * - Throttled poll on visibility change / focus (min 15s interval)
    */
   useEffect(() => {
     let active = true;
@@ -149,13 +152,13 @@ export function SpotifyBrand() {
       if (!active) return;
 
       const current = trackRef.current;
-      let delay = current?.playing ? 2500 : 3500;
+      let delay = current?.playing ? 15000 : 45000;
 
-      // Smart track transition snap: if nearing end of song, poll right at track completion (+300ms)
+      // Smart track transition snap: if nearing end of song, poll right at track completion (+500ms)
       if (current?.playing && current.durationMs && current.progressMs) {
         const remaining = current.durationMs - current.progressMs;
-        if (remaining > 300 && remaining < delay) {
-          delay = remaining + 300;
+        if (remaining > 500 && remaining < delay) {
+          delay = remaining + 500;
         }
       }
 
@@ -167,8 +170,10 @@ export function SpotifyBrand() {
 
     const onVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
-        poll();
-        scheduleNext(trackRef.current?.playing ? 2500 : 3500);
+        if (Date.now() - lastPollRef.current > 15000) {
+          poll();
+        }
+        scheduleNext(trackRef.current?.playing ? 15000 : 45000);
       } else {
         if (timerId) clearTimeout(timerId);
       }
@@ -224,7 +229,6 @@ export function SpotifyBrand() {
       href={track?.url || "https://open.spotify.com"}
       target="_blank"
       rel="noopener noreferrer"
-      onMouseEnter={poll}
       className="group relative flex min-w-0 shrink items-center gap-2 select-none sm:shrink-0 sm:gap-2.5 transition-opacity hover:opacity-85"
       title={track?.title ? `Open "${track.title}" on Spotify` : "Open Spotify"}
     >

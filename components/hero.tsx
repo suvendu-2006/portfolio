@@ -9,12 +9,13 @@ const at = (d: string) => ({ "--d": d }) as CSSProperties;
 export function Hero() {
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  // auto-plays seamlessly across all browsers (including Safari & iOS)
-  // without any native play/pause buttons, media bars, or overlays
+  // Auto-plays seamlessly across all modern browsers (including Safari, iOS, Chrome, Brave)
+  // without any native play/pause buttons, media bars, or initial freeze
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
 
+    // Enforce HTML attributes and DOM properties for seamless cross-browser autoplay
     v.muted = true;
     v.defaultMuted = true;
     v.playsInline = true;
@@ -24,129 +25,158 @@ export function Hero() {
     v.removeAttribute("controls");
 
     const playVideo = () => {
+      if (!v) return;
       v.muted = true;
-      const p = v.play();
-      if (p && typeof p.catch === "function") {
-        p.catch(() => {});
+      v.defaultMuted = true;
+      v.playsInline = true;
+      if (v.paused) {
+        const p = v.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => {});
+        }
       }
     };
 
-    // If intro preloader is pending, wait until curtain lifts to avoid occluded block
-    if (document.documentElement.dataset.intro === "pending") {
-      const observer = new MutationObserver(() => {
-        if (document.documentElement.dataset.intro === "done") {
-          observer.disconnect();
-          playVideo();
+    const isHeroOnScreen = () => {
+      const r = v.getBoundingClientRect();
+      return r.bottom > 0 && r.top < window.innerHeight;
+    };
+
+    // 1. Kick off playback immediately and on media load milestones
+    playVideo();
+    v.addEventListener("canplay", playVideo);
+    v.addEventListener("loadeddata", playVideo);
+    v.addEventListener("loadedmetadata", playVideo);
+
+    // 2. Preloader synchronization:
+    // If the intro curtain is currently pending (covering the screen),
+    // WebKit/Safari occludes the video and can pause playback.
+    // Listen for the intro curtain lifting (data-intro="done") to play immediately!
+    let introObserver: MutationObserver | null = null;
+    const checkIntro = () => {
+      if (document.documentElement.dataset.intro === "done") {
+        playVideo();
+        if (introObserver) {
+          introObserver.disconnect();
+          introObserver = null;
         }
-      });
-      observer.observe(document.documentElement, {
+      }
+    };
+
+    if (document.documentElement.dataset.intro === "pending") {
+      introObserver = new MutationObserver(checkIntro);
+      introObserver.observe(document.documentElement, {
         attributes: true,
         attributeFilter: ["data-intro"],
       });
-      setTimeout(playVideo, 1200);
+      // Safety fallbacks in case preloader finishes without mutation event
+      setTimeout(playVideo, 1000);
+      setTimeout(playVideo, 1800);
     } else {
       playVideo();
     }
 
-    // resume only when the hero is actually on screen — otherwise this
-    // fights the scroll-pause below (a pause/play war = stutter)
-    const onScreen = () => {
-      const r = v.getBoundingClientRect();
-      return r.bottom > 0 && r.top < window.innerHeight;
-    };
-    const onVisible = () => {
-      if (document.visibilityState === "visible" && v.paused && onScreen()) {
+    // 3. Document visibility & Window focus
+    const onVisibility = () => {
+      if (document.visibilityState === "visible" && isHeroOnScreen()) {
         playVideo();
       }
     };
-    document.addEventListener("visibilitychange", onVisible);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onVisibility);
 
+    // 4. Auto-resume if unexpectedly paused while on screen and intro finished
     const onPause = () => {
-      if (document.visibilityState === "visible" && v.paused && onScreen()) {
+      if (
+        document.visibilityState === "visible" &&
+        document.documentElement.dataset.intro !== "pending" &&
+        isHeroOnScreen()
+      ) {
         playVideo();
       }
     };
     v.addEventListener("pause", onPause);
 
-    // On first user touch/click/scroll (fires at most once), start playback smoothly
-    const onFirstTouch = () => {
-      if (v.paused) playVideo();
+    // 5. User interaction fallback (covers pointer down, move, scroll, keydown, touch)
+    const onUserInteraction = () => {
+      if (v.paused && isHeroOnScreen()) {
+        playVideo();
+      }
     };
-    window.addEventListener("pointerdown", onFirstTouch, { once: true, passive: true });
-    window.addEventListener("touchstart", onFirstTouch, { once: true, passive: true });
-    window.addEventListener("scroll", onFirstTouch, { once: true, passive: true });
+    window.addEventListener("pointerdown", onUserInteraction, { passive: true });
+    window.addEventListener("pointermove", onUserInteraction, { once: true, passive: true });
+    window.addEventListener("touchstart", onUserInteraction, { passive: true });
+    window.addEventListener("scroll", onUserInteraction, { passive: true });
+    window.addEventListener("wheel", onUserInteraction, { passive: true });
 
-    return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      v.removeEventListener("pause", onPause);
-      window.removeEventListener("pointerdown", onFirstTouch);
-      window.removeEventListener("touchstart", onFirstTouch);
-      window.removeEventListener("scroll", onFirstTouch);
-    };
-  }, []);
+    // 6. IntersectionObserver for viewport scroll-away pause / scroll-back resume
+    let io: IntersectionObserver | null = null;
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      io = new IntersectionObserver(
+        ([entry]) => {
+          if (entry.isIntersecting) {
+            if (document.visibilityState === "visible") playVideo();
+          } else {
+            // Only pause if actually scrolled away from the top of the page
+            if (window.scrollY > 100 && !v.paused) {
+              v.pause();
+            }
+          }
+        },
+        { threshold: 0 }
+      );
+      io.observe(v);
+    }
 
-  // smoothness + never-stuck: the video pauses the instant the hero
-  // scrolls away (freeing the GPU so the rest of the page stays buttery)
-  // and resumes when it returns; a watchdog un-freezes a stalled frame
-  // whatever the cause (browser throttle, decoder hiccup, memory pressure)
-  useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    const kick = () => {
-      const p = v.play();
-      if (p && typeof p.catch === "function") p.catch(() => {});
-    };
-
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          if (document.visibilityState === "visible") kick();
-        } else if (!v.paused) {
-          v.pause();
-        }
-      },
-      { threshold: 0.05 }
-    );
-    io.observe(v);
-
+    // 7. Watchdog: every 1.5s, un-freeze stalled frames or resume if paused while visible
     let lastTime = -1;
     let stuck = 0;
     const watchdog = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      const r = v.getBoundingClientRect();
-      if (r.bottom <= 0 || r.top >= window.innerHeight) return; // off-screen — IO owns it
-      if (v.readyState < 2) return; // still buffering — give it room
-      if (v.paused || v.ended) {
-        // intentionally paused (scroll-away / reduced state) — never force-play
-        stuck = 0;
-        lastTime = v.currentTime;
+      if (!isHeroOnScreen()) return;
+      if (document.documentElement.dataset.intro === "pending") return;
+
+      if (v.paused) {
+        playVideo();
         return;
       }
+
+      // Freeze detection: if playing but time isn't advancing
       if (Math.abs(v.currentTime - lastTime) < 0.01) {
         stuck += 1;
         if (stuck >= 2) {
           stuck = 0;
           v.currentTime = 0.001;
-          kick();
+          playVideo();
         }
       } else {
         stuck = 0;
       }
       lastTime = v.currentTime;
-    }, 2500);
+    }, 1500);
 
     const onEnded = () => {
       v.currentTime = 0;
-      kick();
+      playVideo();
     };
     v.addEventListener("ended", onEnded);
 
     return () => {
-      io.disconnect();
-      v.removeEventListener("ended", onEnded);
+      if (introObserver) introObserver.disconnect();
+      if (io) io.disconnect();
       window.clearInterval(watchdog);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onVisibility);
+      v.removeEventListener("canplay", playVideo);
+      v.removeEventListener("loadeddata", playVideo);
+      v.removeEventListener("loadedmetadata", playVideo);
+      v.removeEventListener("pause", onPause);
+      v.removeEventListener("ended", onEnded);
+      window.removeEventListener("pointerdown", onUserInteraction);
+      window.removeEventListener("pointermove", onUserInteraction);
+      window.removeEventListener("touchstart", onUserInteraction);
+      window.removeEventListener("scroll", onUserInteraction);
+      window.removeEventListener("wheel", onUserInteraction);
     };
   }, []);
 
@@ -161,6 +191,7 @@ export function Hero() {
           <video
             ref={videoRef}
             className="sky__video pointer-events-none select-none"
+            autoPlay
             muted
             loop
             playsInline

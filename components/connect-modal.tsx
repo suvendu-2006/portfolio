@@ -136,7 +136,9 @@ function buildSlots(ymd: string, tz: string, hour12: boolean) {
       const hh = String(Math.floor(t / 60)).padStart(2, "0");
       const mm = String(t % 60).padStart(2, "0");
       const instant = istInstant(ymd, `${hh}:${mm}`);
-      if (isToday && instant < now + 45 * 60 * 1000) continue;
+      // Universal 45-minute advance notice window: never allow booking slots that
+      // are in the past or start within 45 minutes from right now, regardless of visitor timezone
+      if (instant < now + 45 * 60 * 1000) continue;
       out.push({ instant, label: timeIn(tz, instant, hour12) });
     }
   }
@@ -269,13 +271,15 @@ export function ConnectWithMe() {
   const confirm = selSlot
     ? booking.meetLink
       ? { href: booking.meetLink, label: "Continue on Google Calendar", external: true }
-      : {
+      : booking.email
+      ? {
           href: `mailto:${booking.email}?subject=${encodeURIComponent(`Meeting request — ${selDateLabel} · ${timeIn(IST_TZ, selSlot, false)} IST`)}&body=${encodeURIComponent(
             `Hi Suvendu!\n\n${visitorName.trim() ? `I'm ${visitorName.trim()}.\n\n` : ""}I'd like to book a 30-minute Google Meet call.\n\nDay: ${selDateLabel}\nSlot: ${timeIn(IST_TZ, selSlot, false)}\u2013${timeIn(IST_TZ, selSlot + 30 * 60 * 1000, false)} IST (${booking.hours.days}, ${booking.hours.windows.map((w) => `${w.start}\u2013${w.end}`).join(" & ")} IST)\nThat's ${selSlotLabel}\u2013${timeIn(visitorTz, selSlot + 30 * 60 * 1000, true)} in my time (${visitorTz}).\n\nThanks!`
           )}`,
           label: "Request this slot",
           external: false,
         }
+      : null
     : null;
 
   const visitorInitial = visitorName.trim() ? (Array.from(visitorName.trim())[0] ?? "").toUpperCase() : null;

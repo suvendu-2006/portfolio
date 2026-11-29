@@ -190,7 +190,7 @@ export const booking = {
     ],
   },
   /** Email that meeting requests land in */
-  email: "sahoosuvendukumar84@gmail.com",
+  email: "",
   /** TODO: Google Calendar → create an Appointment schedule → paste its link
      here. While null, "Request this slot" sends a prefilled email instead. */
   meetLink: null as string | null,

@@ -157,9 +157,16 @@ export async function GET(req: NextRequest) {
   try {
     const now = Date.now();
 
-    // Micro-cache to absorb simultaneous duplicate requests (400ms)
-    if (cached.body && now - cached.at < 400) {
+    // Micro-cache to absorb duplicate requests (15s for active, 45s for idle)
+    const cacheTtl = cached.body?.playing ? 15000 : 45000;
+    if (cached.body && now - cached.at < cacheTtl) {
       return Response.json(cached.body, { headers: NO_CACHE_HEADERS });
+    }
+
+    // If currently locked out by Spotify rate limits, return cached/fallback immediately
+    if (now < cpRetryUntil || now < rpRetryUntil) {
+      const fallback = lastRecentlyPlayed || lastKnownTrack || VERIFIED_RECENT_TRACK;
+      return Response.json(fallback, { headers: NO_CACHE_HEADERS });
     }
 
     const token = await getAccessToken(clientId, clientSecret, refreshToken);
@@ -173,8 +180,14 @@ export async function GET(req: NextRequest) {
 
       if (playingRes.status === 429) {
         const retryHeader = playingRes.headers.get("retry-after");
-        const retrySec = retryHeader ? Math.min(parseInt(retryHeader, 10), 15) : 5;
-        cpRetryUntil = now + retrySec * 1000;
+        const parsed = retryHeader ? parseInt(retryHeader, 10) : 60;
+        const retrySec = Number.isFinite(parsed) && parsed > 0 ? parsed : 60;
+        const lockout = now + retrySec * 1000;
+        cpRetryUntil = lockout;
+        rpRetryUntil = lockout; // Lock out both endpoints to avoid flooding Spotify
+        const fallback = lastRecentlyPlayed || lastKnownTrack || VERIFIED_RECENT_TRACK;
+        cached = { at: now, body: fallback };
+        return Response.json(fallback, { headers: NO_CACHE_HEADERS });
       } else if (playingRes.status === 200) {
         const data = await playingRes.json().catch(() => null);
         if (data && data.item) {
@@ -190,8 +203,8 @@ export async function GET(req: NextRequest) {
     }
 
     // 2. Player is idle (status 204, paused with no item, or closed)
-    // Return cached recently-played track if fetched within the last 30s
-    if (lastRecentlyPlayed && now - lastRecentlyPlayedFetchAt < 30000) {
+    // Return cached recently-played track if fetched within the last 60s
+    if (lastRecentlyPlayed && now - lastRecentlyPlayedFetchAt < 60000) {
       cached = { at: now, body: lastRecentlyPlayed };
       return Response.json(lastRecentlyPlayed, { headers: NO_CACHE_HEADERS });
     }
@@ -217,8 +230,11 @@ export async function GET(req: NextRequest) {
           }
         } else if (recentRes.status === 429) {
           const retryHeader = recentRes.headers.get("retry-after");
-          const retrySec = retryHeader ? Math.min(parseInt(retryHeader, 10), 30) : 10;
-          rpRetryUntil = now + retrySec * 1000;
+          const parsed = retryHeader ? parseInt(retryHeader, 10) : 60;
+          const retrySec = Number.isFinite(parsed) && parsed > 0 ? parsed : 60;
+          const lockout = now + retrySec * 1000;
+          cpRetryUntil = lockout;
+          rpRetryUntil = lockout;
         }
       } catch (err) {
         console.error("Spotify recently-played fetch error:", err);
