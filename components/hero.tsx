@@ -48,15 +48,21 @@ export function Hero() {
       playVideo();
     }
 
+    // resume only when the hero is actually on screen — otherwise this
+    // fights the scroll-pause below (a pause/play war = stutter)
+    const onScreen = () => {
+      const r = v.getBoundingClientRect();
+      return r.bottom > 0 && r.top < window.innerHeight;
+    };
     const onVisible = () => {
-      if (document.visibilityState === "visible" && v.paused) {
+      if (document.visibilityState === "visible" && v.paused && onScreen()) {
         playVideo();
       }
     };
     document.addEventListener("visibilitychange", onVisible);
 
     const onPause = () => {
-      if (document.visibilityState === "visible" && v.paused) {
+      if (document.visibilityState === "visible" && v.paused && onScreen()) {
         playVideo();
       }
     };
@@ -76,6 +82,71 @@ export function Hero() {
       window.removeEventListener("pointerdown", onFirstTouch);
       window.removeEventListener("touchstart", onFirstTouch);
       window.removeEventListener("scroll", onFirstTouch);
+    };
+  }, []);
+
+  // smoothness + never-stuck: the video pauses the instant the hero
+  // scrolls away (freeing the GPU so the rest of the page stays buttery)
+  // and resumes when it returns; a watchdog un-freezes a stalled frame
+  // whatever the cause (browser throttle, decoder hiccup, memory pressure)
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const kick = () => {
+      const p = v.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    };
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          if (document.visibilityState === "visible") kick();
+        } else if (!v.paused) {
+          v.pause();
+        }
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(v);
+
+    let lastTime = -1;
+    let stuck = 0;
+    const watchdog = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      const r = v.getBoundingClientRect();
+      if (r.bottom <= 0 || r.top >= window.innerHeight) return; // off-screen — IO owns it
+      if (v.readyState < 2) return; // still buffering — give it room
+      if (v.paused || v.ended) {
+        // intentionally paused (scroll-away / reduced state) — never force-play
+        stuck = 0;
+        lastTime = v.currentTime;
+        return;
+      }
+      if (Math.abs(v.currentTime - lastTime) < 0.01) {
+        stuck += 1;
+        if (stuck >= 2) {
+          stuck = 0;
+          v.currentTime = 0.001;
+          kick();
+        }
+      } else {
+        stuck = 0;
+      }
+      lastTime = v.currentTime;
+    }, 2500);
+
+    const onEnded = () => {
+      v.currentTime = 0;
+      kick();
+    };
+    v.addEventListener("ended", onEnded);
+
+    return () => {
+      io.disconnect();
+      v.removeEventListener("ended", onEnded);
+      window.clearInterval(watchdog);
     };
   }, []);
 

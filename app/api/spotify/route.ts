@@ -66,20 +66,45 @@ let cached: { at: number; body: TrackResponse | null } = { at: 0, body: null };
 let accessToken: string | null = null;
 let tokenExpiry = 0;
 
+/**
+ * fetch with an abort timeout + one retry. Spotify connects can hang on
+ * flaky networks / cold CDNs — a single slow connect used to instantly
+ * fall back to stale data; a retry usually gets through.
+ */
+async function spotifyFetch(url: string, init: RequestInit = {}, timeoutMs = 8000): Promise<Response> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...init, signal: ctrl.signal, cache: "no-store" });
+      clearTimeout(t);
+      return res;
+    } catch (err) {
+      clearTimeout(t);
+      lastErr = err;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("spotify fetch failed");
+}
+
 async function getAccessToken(clientId: string, clientSecret: string, refreshToken: string) {
   if (accessToken && Date.now() < tokenExpiry) return accessToken;
-  const res = await fetch("https://accounts.spotify.com/api/token", {
-    method: "POST",
-    cache: "no-store",
-    headers: {
-      Authorization: "Basic " + Buffer.from(`${clientId}:${clientSecret}`).toString("base64"),
-      "Content-Type": "application/x-www-form-urlencoded",
+  const res = await spotifyFetch(
+    "https://accounts.spotify.com/api/token",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Basic " + Buffer.from(`${clientId}:${clientSecret}`).toString("base64"),
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+      }),
     },
-    body: new URLSearchParams({
-      grant_type: "refresh_token",
-      refresh_token: refreshToken,
-    }),
-  });
+    10000
+  );
   if (!res.ok) throw new Error("token refresh failed: " + res.status);
   const data = await res.json();
   accessToken = data.access_token;
@@ -142,9 +167,8 @@ export async function GET(req: NextRequest) {
 
     // 1. ALWAYS query currently-playing (handles both playing & paused tracks with 0 lag)
     if (now >= cpRetryUntil) {
-      const playingRes = await fetch("https://api.spotify.com/v1/me/player/currently-playing", {
+      const playingRes = await spotifyFetch("https://api.spotify.com/v1/me/player/currently-playing", {
         headers,
-        cache: "no-store",
       });
 
       if (playingRes.status === 429) {
@@ -175,9 +199,8 @@ export async function GET(req: NextRequest) {
     // 3. Query Spotify's genuine recently-played track
     if (now >= rpRetryUntil) {
       try {
-        const recentRes = await fetch("https://api.spotify.com/v1/me/player/recently-played?limit=1", {
+        const recentRes = await spotifyFetch("https://api.spotify.com/v1/me/player/recently-played?limit=1", {
           headers,
-          cache: "no-store",
         });
 
         if (recentRes.ok) {
