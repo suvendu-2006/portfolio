@@ -31,7 +31,22 @@ export function Hero() {
       }
     };
 
-    playVideo();
+    // If intro preloader is pending, wait until curtain lifts to avoid occluded block
+    if (document.documentElement.dataset.intro === "pending") {
+      const observer = new MutationObserver(() => {
+        if (document.documentElement.dataset.intro === "done") {
+          observer.disconnect();
+          playVideo();
+        }
+      });
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-intro"],
+      });
+      setTimeout(playVideo, 1200);
+    } else {
+      playVideo();
+    }
 
     const onVisible = () => {
       if (document.visibilityState === "visible" && v.paused) {
@@ -47,15 +62,20 @@ export function Hero() {
     };
     v.addEventListener("pause", onPause);
 
+    // On first user touch/click/scroll (fires at most once), start playback smoothly
     const onFirstTouch = () => {
       if (v.paused) playVideo();
     };
     window.addEventListener("pointerdown", onFirstTouch, { once: true, passive: true });
+    window.addEventListener("touchstart", onFirstTouch, { once: true, passive: true });
+    window.addEventListener("scroll", onFirstTouch, { once: true, passive: true });
 
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       v.removeEventListener("pause", onPause);
       window.removeEventListener("pointerdown", onFirstTouch);
+      window.removeEventListener("touchstart", onFirstTouch);
+      window.removeEventListener("scroll", onFirstTouch);
     };
   }, []);
 
@@ -70,7 +90,6 @@ export function Hero() {
           <video
             ref={videoRef}
             className="sky__video pointer-events-none select-none"
-            autoPlay
             muted
             loop
             playsInline
