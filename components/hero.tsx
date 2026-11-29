@@ -9,7 +9,7 @@ const at = (d: string) => ({ "--d": d }) as CSSProperties;
 export function Hero() {
   // the whole hero sinks and fades as you scroll away — cinematic exit
   const heroRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -35,73 +35,47 @@ export function Hero() {
     };
   }, []);
 
-  // render the aurora video onto a canvas — completely eliminates all native
-  // browser media overlays, play/pause controls, and extension buttons
+  // auto-plays seamlessly across all browsers (including Safari & iOS)
+  // without any native play/pause buttons, media bars, or overlays
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const v = document.createElement("video");
-    v.src = "/videos/aurora.mp4";
+    const v = videoRef.current;
+    if (!v) return;
     v.muted = true;
     v.defaultMuted = true;
-    v.loop = true;
     v.playsInline = true;
+    v.setAttribute("muted", "");
     v.setAttribute("playsinline", "");
     v.setAttribute("webkit-playsinline", "");
-    v.preload = "auto";
+    v.removeAttribute("controls");
 
-    let animId = 0;
-    let isRunning = true;
-
-    const render = () => {
-      if (!isRunning) return;
-      if (v.readyState >= 2 && !v.paused && !v.ended) {
-        ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
-      }
-      animId = requestAnimationFrame(render);
-    };
-
-    const kick = () => {
+    const playVideo = () => {
       v.muted = true;
       const p = v.play();
       if (p && typeof p.catch === "function") p.catch(() => {});
     };
 
-    v.addEventListener("canplay", kick);
+    if (v.readyState >= 2) {
+      playVideo();
+    } else {
+      v.addEventListener("canplay", playVideo, { once: true });
+      v.addEventListener("loadeddata", playVideo, { once: true });
+    }
 
     const onVisible = () => {
-      if (document.visibilityState === "visible") {
-        kick();
-      } else {
-        v.pause();
-      }
+      if (document.visibilityState === "visible") playVideo();
     };
-
     document.addEventListener("visibilitychange", onVisible);
 
     const onUserInteract = () => {
-      if (v.paused) kick();
+      if (v.paused) playVideo();
     };
-    window.addEventListener("pointerdown", onUserInteract, { once: true, passive: true });
-    window.addEventListener("scroll", onUserInteract, { once: true, passive: true });
-
-    kick();
-    animId = requestAnimationFrame(render);
+    window.addEventListener("pointerdown", onUserInteract, { passive: true });
+    window.addEventListener("scroll", onUserInteract, { passive: true });
 
     return () => {
-      isRunning = false;
-      cancelAnimationFrame(animId);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pointerdown", onUserInteract);
       window.removeEventListener("scroll", onUserInteract);
-      v.pause();
-      v.src = "";
-      v.load();
     };
   }, []);
 
@@ -111,13 +85,22 @@ export function Hero() {
       aria-label="Introduction"
     >
       <div ref={heroRef} className="relative flex min-h-svh flex-1 flex-col overflow-hidden">
-        {/* real aurora footage painted on canvas + falling comets — the hero sky */}
+        {/* real aurora footage + falling comets — the hero sky */}
         <div className="sky" aria-hidden="true">
-          <canvas
-            ref={canvasRef}
+          <video
+            ref={videoRef}
             className="sky__video pointer-events-none select-none"
-            width={1280}
-            height={720}
+            autoPlay
+            muted
+            loop
+            playsInline
+            controls={false}
+            disablePictureInPicture
+            disableRemotePlayback
+            preload="auto"
+            tabIndex={-1}
+            aria-hidden="true"
+            src="/videos/aurora.mp4"
           />
           <div className="sky__veil" />
           <div className="comets">
