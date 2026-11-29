@@ -24,6 +24,11 @@ export function Hero() {
     v.setAttribute("webkit-playsinline", "");
     v.removeAttribute("controls");
 
+    const onPlaying = () => {
+      v.setAttribute("data-playing", "true");
+    };
+    v.addEventListener("playing", onPlaying);
+
     const playVideo = () => {
       if (!v) return;
       v.muted = true;
@@ -32,7 +37,14 @@ export function Hero() {
       if (v.paused) {
         const p = v.play();
         if (p && typeof p.catch === "function") {
-          p.catch(() => {});
+          p.then(() => {
+            v.setAttribute("data-playing", "true");
+          }).catch(() => {
+            // If autoplay is restricted by Safari Low Power Mode,
+            // video stays at opacity-0 so WebKit's native overlay play/pause
+            // button is 100% invisible while the high-res poster displays!
+            v.removeAttribute("data-playing");
+          });
         }
       }
     };
@@ -42,16 +54,19 @@ export function Hero() {
       return r.bottom > 0 && r.top < window.innerHeight;
     };
 
-    // 1. Kick off playback immediately and on media load milestones
-    playVideo();
-    v.addEventListener("canplay", playVideo);
-    v.addEventListener("loadeddata", playVideo);
-    v.addEventListener("loadedmetadata", playVideo);
+    // 1. Kick off playback listeners
+    const onMediaReady = () => {
+      if (document.documentElement.dataset.intro !== "pending") {
+        playVideo();
+      }
+    };
+    v.addEventListener("canplay", onMediaReady);
+    v.addEventListener("loadeddata", onMediaReady);
+    v.addEventListener("loadedmetadata", onMediaReady);
 
     // 2. Preloader synchronization:
-    // If the intro curtain is currently pending (covering the screen),
-    // WebKit/Safari occludes the video and can pause playback.
-    // Listen for the intro curtain lifting (data-intro="done") to play immediately!
+    // If the intro curtain is currently pending, wait until it lifts (data-intro="done")
+    // before attempting playback, preventing Safari occluded autoplay blocks!
     let introObserver: MutationObserver | null = null;
     const checkIntro = () => {
       if (document.documentElement.dataset.intro === "done") {
@@ -69,9 +84,7 @@ export function Hero() {
         attributes: true,
         attributeFilter: ["data-intro"],
       });
-      // Safety fallbacks in case preloader finishes without mutation event
-      setTimeout(playVideo, 1000);
-      setTimeout(playVideo, 1800);
+      setTimeout(playVideo, 1200);
     } else {
       playVideo();
     }
@@ -97,7 +110,7 @@ export function Hero() {
     };
     v.addEventListener("pause", onPause);
 
-    // 5. User interaction fallback (covers pointer down, move, scroll, keydown, touch)
+    // 5. User interaction fallback (covers ANY button press, pointer down, move, scroll, keydown, touch)
     const onUserInteraction = () => {
       if (v.paused && isHeroOnScreen()) {
         playVideo();
@@ -108,6 +121,7 @@ export function Hero() {
     window.addEventListener("touchstart", onUserInteraction, { passive: true });
     window.addEventListener("scroll", onUserInteraction, { passive: true });
     window.addEventListener("wheel", onUserInteraction, { passive: true });
+    window.addEventListener("keydown", onUserInteraction, { passive: true });
 
     // 6. IntersectionObserver for viewport scroll-away pause / scroll-back resume
     let io: IntersectionObserver | null = null;
@@ -128,7 +142,7 @@ export function Hero() {
       io.observe(v);
     }
 
-    // 7. Watchdog: every 1.5s, un-freeze stalled frames or resume if paused while visible
+    // 7. Watchdog: every 1.5s, un-freeze stalled frames
     let lastTime = -1;
     let stuck = 0;
     const watchdog = window.setInterval(() => {
@@ -137,7 +151,7 @@ export function Hero() {
       if (document.documentElement.dataset.intro === "pending") return;
 
       if (v.paused) {
-        playVideo();
+        // Do not hammer playVideo() if Low Power Mode rejected it without user gesture
         return;
       }
 
@@ -167,9 +181,10 @@ export function Hero() {
       window.clearInterval(watchdog);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onVisibility);
-      v.removeEventListener("canplay", playVideo);
-      v.removeEventListener("loadeddata", playVideo);
-      v.removeEventListener("loadedmetadata", playVideo);
+      v.removeEventListener("playing", onPlaying);
+      v.removeEventListener("canplay", onMediaReady);
+      v.removeEventListener("loadeddata", onMediaReady);
+      v.removeEventListener("loadedmetadata", onMediaReady);
       v.removeEventListener("pause", onPause);
       v.removeEventListener("ended", onEnded);
       window.removeEventListener("pointerdown", onUserInteraction);
@@ -177,6 +192,7 @@ export function Hero() {
       window.removeEventListener("touchstart", onUserInteraction);
       window.removeEventListener("scroll", onUserInteraction);
       window.removeEventListener("wheel", onUserInteraction);
+      window.removeEventListener("keydown", onUserInteraction);
     };
   }, []);
 
@@ -188,10 +204,16 @@ export function Hero() {
       <div className="relative flex min-h-svh flex-1 flex-col overflow-hidden">
         {/* real aurora footage + falling comets — the hero sky */}
         <div className="sky" aria-hidden="true">
+          {/* Static high-res aurora poster: instant visual without native browser play button */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/aurora-poster.jpg"
+            alt=""
+            className="sky__poster pointer-events-none select-none"
+          />
           <video
             ref={videoRef}
-            className="sky__video pointer-events-none select-none"
-            autoPlay
+            className="sky__video pointer-events-none select-none opacity-0 transition-opacity duration-700 data-[playing=true]:opacity-100"
             muted
             loop
             playsInline
