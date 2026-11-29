@@ -141,6 +141,8 @@ select,
   user-select: none !important;
   -webkit-user-select: none !important;
 }
+*::-webkit-media-controls-start-playback-button,
+*::-webkit-media-controls-overlay-play-button,
 video::-webkit-media-controls,
 video::-webkit-media-controls-enclosure,
 video::-webkit-media-controls-panel,

@@ -48,11 +48,25 @@ export function Hero() {
     v.setAttribute("webkit-playsinline", "");
     v.removeAttribute("controls");
 
+    const onPlaying = () => {
+      v.style.display = "block";
+      v.style.opacity = "1";
+    };
+
     const playVideo = () => {
       v.muted = true;
       const p = v.play();
-      if (p && typeof p.catch === "function") p.catch(() => {});
+      if (p && typeof p.catch === "function") {
+        p.then(onPlaying).catch(() => {
+          // If Safari blocks autoplay (e.g. Low Power Mode or browser setting),
+          // hide the element so WebKit NEVER renders the native gray play button overlay!
+          v.style.opacity = "0";
+          v.style.display = "none";
+        });
+      }
     };
+
+    v.addEventListener("playing", onPlaying);
 
     if (v.readyState >= 2) {
       playVideo();
@@ -67,15 +81,23 @@ export function Hero() {
     document.addEventListener("visibilitychange", onVisible);
 
     const onUserInteract = () => {
-      if (v.paused) playVideo();
+      if (v.paused) {
+        v.style.display = "block";
+        playVideo();
+      }
     };
     window.addEventListener("pointerdown", onUserInteract, { passive: true });
+    window.addEventListener("touchstart", onUserInteract, { passive: true });
     window.addEventListener("scroll", onUserInteract, { passive: true });
+    window.addEventListener("keydown", onUserInteract, { passive: true });
 
     return () => {
+      v.removeEventListener("playing", onPlaying);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pointerdown", onUserInteract);
+      window.removeEventListener("touchstart", onUserInteract);
       window.removeEventListener("scroll", onUserInteract);
+      window.removeEventListener("keydown", onUserInteract);
     };
   }, []);
 
@@ -89,8 +111,8 @@ export function Hero() {
         <div className="sky" aria-hidden="true">
           <video
             ref={videoRef}
-            className="sky__video pointer-events-none select-none"
-            autoPlay
+            className="sky__video pointer-events-none select-none transition-opacity duration-700"
+            style={{ opacity: 0 }}
             muted
             loop
             playsInline
