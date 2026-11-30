@@ -209,7 +209,6 @@ export function Hero() {
           <video
             ref={videoRef}
             className="sky__video pointer-events-none select-none opacity-0 transition-opacity duration-700 data-[playing=true]:opacity-100"
-            autoPlay
             muted
             loop
             playsInline
