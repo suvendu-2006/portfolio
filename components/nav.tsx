@@ -98,7 +98,7 @@ export function Nav() {
   return (
     <>
       <header
-        className={`fixed inset-x-0 top-0 z-50 border-b border-line bg-bg/90 backdrop-blur-sm sm:backdrop-blur-md transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`fixed inset-x-0 top-0 z-50 border-b border-line bg-bg/95 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           hidden ? "-translate-y-full" : "translate-y-0"
         }`}
       >

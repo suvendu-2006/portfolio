@@ -212,9 +212,25 @@ video::-webkit-media-controls-overlay-enclosure {
   100% { transform: translate3d(72vw, 66vh, 0) rotate(44deg); opacity: 0; }
 }
 
-/* the dark footage belongs to the dark sky — light theme keeps the clean hero */
-[data-theme="light"] .sky {
-  display: none;
+/* light mode: the night footage shows through a pale wash — a soft,
+   misty aurora behind the letters instead of a stark night sky */
+[data-theme="light"] .sky__veil {
+  background: linear-gradient(
+    to bottom,
+    rgb(var(--bg) / 0.62),
+    rgb(var(--bg) / 0.7) 70%,
+    rgb(var(--bg) / 0.94)
+  );
+}
+/* white comets vanish on the pale theme — mint ones read perfectly */
+[data-theme="light"] .comets i {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(var(--accent) / 0.45) 55%,
+    rgb(var(--accent) / 0.95) 92%,
+    rgb(var(--accent) / 0.5)
+  );
 }
 @media (prefers-reduced-motion: reduce) {
   .sky__video,

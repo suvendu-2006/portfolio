@@ -27,7 +27,9 @@ export function Projects() {
   // read-then-write so there's no layout thrashing
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
     const update = () => {
+      raf = 0;
       const vh = window.innerHeight;
       const rects = figRefs.current.map((el) => el && el.getBoundingClientRect());
       figRefs.current.forEach((el, i) => {
@@ -37,12 +39,16 @@ export function Projects() {
         el.style.transform = `translate3d(0, ${(p * -4).toFixed(2)}%, 0) scale(1.15)`;
       });
     };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
     update();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
     return () => {
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (raf) cancelAnimationFrame(raf);
     };
   }, []);
 

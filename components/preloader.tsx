@@ -8,8 +8,9 @@ const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : use
 /**
  * Intro preloader — counter to 100, then the whole curtain lifts and the
  * hero choreography takes over (keyed off html[data-intro] in globals.css).
- * Plays once per browser session; skipped entirely for reduced motion.
- * No JS → component never mounts → page renders normally.
+ * Skipped entirely for reduced motion. No JS → page renders normally.
+ * The gate opens unconditionally: try/catch + a hard 5s cap guarantee the
+ * page can never stay scroll-locked (the Safari scroll-lock fix).
  */
 export function Preloader() {
   const [n, setN] = useState(0);
@@ -34,20 +35,10 @@ export function Preloader() {
     window.addEventListener("scroll", pin, { passive: true });
 
     const finish = () => {
+      if (html.dataset.intro === "done") return; // idempotent — rAF + failsafe can both call it
       html.dataset.intro = "done";
       setLeaving(true);
-      // keep forcing the top until the document has fully loaded and
-      // settled (images grow the page, late anchor scrolls still fire)
-      const hold = window.setInterval(() => window.scrollTo(0, 0), 120);
-      const armStop = () =>
-        timers.current.push(
-          window.setTimeout(() => {
-            window.clearInterval(hold);
-            stopPinning();
-          }, 1200)
-        );
-      if (document.readyState === "complete") armStop();
-      else window.addEventListener("load", armStop, { once: true });
+      stopPinning();
       timers.current.push(window.setTimeout(() => setGone(true), 780));
     };
 
@@ -60,18 +51,29 @@ export function Preloader() {
     }
     // no session skip — the intro replays on every reload
     html.dataset.intro = "pending";
-    const dur = 950;
-    const t0 = performance.now();
-    let raf = requestAnimationFrame(function tick(now: number) {
-      const p = Math.min(1, (now - t0) / dur);
-      const eased = 1 - Math.pow(1 - p, 3);
-      setN(Math.round(eased * 100));
-      if (p < 1) {
-        raf = requestAnimationFrame(tick);
-      } else {
-        finish();
-      }
-    });
+    let raf = 0;
+    try {
+      const dur = 950;
+      const t0 = performance.now();
+      raf = requestAnimationFrame(function tick(now: number) {
+        const p = Math.min(1, (now - t0) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        setN(Math.round(eased * 100));
+        if (p < 1) {
+          raf = requestAnimationFrame(tick);
+        } else {
+          finish();
+        }
+      });
+    } catch {
+      // any failure above must NEVER leave the page scroll-locked —
+      // open the gate immediately and let the hero play
+      finish();
+    }
+    // hard failsafe (Safari throttling, stalled rAF, anything): the gate
+    // opens within 5s no matter what
+    timers.current.push(window.setTimeout(finish, 5000));
+
     return () => {
       cancelAnimationFrame(raf);
       stopPinning();

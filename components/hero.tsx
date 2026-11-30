@@ -78,6 +78,11 @@ export function Hero() {
       }
     };
 
+    // Attempt playback IMMEDIATELY (muted) — if it succeeds the video is
+    // already mid-frame when the curtain lifts; waiting for the intro was
+    // costing the first-second autoplay on some setups.
+    playVideo();
+
     if (document.documentElement.dataset.intro === "pending") {
       introObserver = new MutationObserver(checkIntro);
       introObserver.observe(document.documentElement, {
@@ -89,41 +94,42 @@ export function Hero() {
       playVideo();
     }
 
+    // Error recovery — a stale/errored media element (e.g. after a dev
+    // server swap) never recovers on its own; reload the source and retry.
+    const onError = () => {
+      const src = v.getAttribute("src");
+      if (src && !v.dataset.errorRecovering) {
+        v.dataset.errorRecovering = "1";
+        v.src = src;
+        v.load();
+        playVideo();
+        setTimeout(() => delete v.dataset.errorRecovering, 2000);
+      }
+    };
+    v.addEventListener("error", onError);
+
     // 3. Document visibility & Window focus
     const onVisibility = () => {
-      if (document.visibilityState === "visible" && isHeroOnScreen()) {
-        playVideo();
+      if (document.visibilityState === "visible") {
+        if (isHeroOnScreen()) playVideo();
+      } else {
+        if (!v.paused) v.pause();
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onVisibility);
 
-    // 4. Auto-resume if unexpectedly paused while on screen and intro finished
-    const onPause = () => {
-      if (
-        document.visibilityState === "visible" &&
-        document.documentElement.dataset.intro !== "pending" &&
-        isHeroOnScreen()
-      ) {
-        playVideo();
-      }
-    };
-    v.addEventListener("pause", onPause);
-
-    // 5. User interaction fallback (covers ANY button press, pointer down, move, scroll, keydown, touch)
-    const onUserInteraction = () => {
+    // 4. One-time user interaction fallback for strict Low-Power Mode environments
+    const onFirstUserAction = () => {
       if (v.paused && isHeroOnScreen()) {
         playVideo();
       }
     };
-    window.addEventListener("pointerdown", onUserInteraction, { passive: true });
-    window.addEventListener("pointermove", onUserInteraction, { once: true, passive: true });
-    window.addEventListener("touchstart", onUserInteraction, { passive: true });
-    window.addEventListener("scroll", onUserInteraction, { passive: true });
-    window.addEventListener("wheel", onUserInteraction, { passive: true });
-    window.addEventListener("keydown", onUserInteraction, { passive: true });
+    window.addEventListener("pointerdown", onFirstUserAction, { once: true, passive: true });
+    window.addEventListener("touchstart", onFirstUserAction, { once: true, passive: true });
+    window.addEventListener("keydown", onFirstUserAction, { once: true, passive: true });
 
-    // 6. IntersectionObserver for viewport scroll-away pause / scroll-back resume
+    // 5. IntersectionObserver: pause video when scrolled off-screen to free GPU; resume when back
     let io: IntersectionObserver | null = null;
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       io = new IntersectionObserver(
@@ -131,10 +137,7 @@ export function Hero() {
           if (entry.isIntersecting) {
             if (document.visibilityState === "visible") playVideo();
           } else {
-            // Only pause if actually scrolled away from the top of the page
-            if (window.scrollY > 100 && !v.paused) {
-              v.pause();
-            }
+            if (!v.paused) v.pause();
           }
         },
         { threshold: 0 }
@@ -142,20 +145,15 @@ export function Hero() {
       io.observe(v);
     }
 
-    // 7. Watchdog: every 1.5s, un-freeze stalled frames
+    // 6. Watchdog: every 2.5s, un-freeze stalled frames if playing but not advancing
     let lastTime = -1;
     let stuck = 0;
     const watchdog = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
+      if (v.paused) return; // Never fight an intentional pause
       if (!isHeroOnScreen()) return;
       if (document.documentElement.dataset.intro === "pending") return;
 
-      if (v.paused) {
-        // Do not hammer playVideo() if Low Power Mode rejected it without user gesture
-        return;
-      }
-
-      // Freeze detection: if playing but time isn't advancing
       if (Math.abs(v.currentTime - lastTime) < 0.01) {
         stuck += 1;
         if (stuck >= 2) {
@@ -167,7 +165,7 @@ export function Hero() {
         stuck = 0;
       }
       lastTime = v.currentTime;
-    }, 1500);
+    }, 2500);
 
     const onEnded = () => {
       v.currentTime = 0;
@@ -179,20 +177,17 @@ export function Hero() {
       if (introObserver) introObserver.disconnect();
       if (io) io.disconnect();
       window.clearInterval(watchdog);
+      v.removeEventListener("error", onError);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onVisibility);
       v.removeEventListener("playing", onPlaying);
       v.removeEventListener("canplay", onMediaReady);
       v.removeEventListener("loadeddata", onMediaReady);
       v.removeEventListener("loadedmetadata", onMediaReady);
-      v.removeEventListener("pause", onPause);
       v.removeEventListener("ended", onEnded);
-      window.removeEventListener("pointerdown", onUserInteraction);
-      window.removeEventListener("pointermove", onUserInteraction);
-      window.removeEventListener("touchstart", onUserInteraction);
-      window.removeEventListener("scroll", onUserInteraction);
-      window.removeEventListener("wheel", onUserInteraction);
-      window.removeEventListener("keydown", onUserInteraction);
+      window.removeEventListener("pointerdown", onFirstUserAction);
+      window.removeEventListener("touchstart", onFirstUserAction);
+      window.removeEventListener("keydown", onFirstUserAction);
     };
   }, []);
 
@@ -214,6 +209,7 @@ export function Hero() {
           <video
             ref={videoRef}
             className="sky__video pointer-events-none select-none opacity-0 transition-opacity duration-700 data-[playing=true]:opacity-100"
+            autoPlay
             muted
             loop
             playsInline
