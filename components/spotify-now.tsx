@@ -13,17 +13,6 @@ interface Track {
   idle?: boolean;
 }
 
-const VERIFIED_LAST_TRACK: Track = {
-  playing: false,
-  title: "Shiv Tandav Stotram",
-  artist: "Shankar Mahadevan",
-  art: "https://i.scdn.co/image/ab67616d0000b27363521cf4f0ca24a244f26e8b",
-  url: "https://open.spotify.com/track/6NFAlpTFpLrYBrsFuiloH3",
-  progressMs: null,
-  durationMs: 553430,
-  idle: true,
-};
-
 const STORAGE_KEY = "shuv_spotify_v2";
 
 /** The official Spotify mark. */
@@ -44,9 +33,9 @@ export function SpotifyLogo({ className }: { className?: string }) {
  * - Artist name
  */
 export function SpotifyBrand() {
-  const [track, setTrack] = useState<Track>(VERIFIED_LAST_TRACK);
+  const [track, setTrack] = useState<Track | null>(null);
   const [artFailed, setArtFailed] = useState(false);
-  const trackRef = useRef<Track>(track);
+  const trackRef = useRef<Track | null>(track);
   const containerRef = useRef<HTMLAnchorElement>(null);
   const inFlightRef = useRef(false);
 
@@ -257,8 +246,9 @@ export function SpotifyBrand() {
           )}
         </span>
       ) : (
-        <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-muted">
-          <span>Spotify</span>
+        <span className="flex min-w-0 flex-col gap-1" aria-hidden="true">
+          <span className="h-2 w-16 animate-pulse rounded bg-line/70" />
+          <span className="h-3 w-24 animate-pulse rounded bg-line/70" />
         </span>
       )}
     </a>
