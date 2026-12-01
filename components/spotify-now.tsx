@@ -67,7 +67,7 @@ export function SpotifyBrand() {
       if (saved) {
         const parsed = JSON.parse(saved);
         const at = parsed?.at ?? 0;
-        if (parsed?.track?.title && Date.now() - at < 120_000) {
+        if (parsed?.track?.title && Date.now() - at < 15_000) {
           setTrack({ ...parsed.track, playing: false });
         }
       }
@@ -128,11 +128,11 @@ export function SpotifyBrand() {
   }, []);
 
   /**
-   * SUSTAINABLE REAL-TIME POLLING STRATEGY:
-   * - Tab visible + playing: poll every 15s (respects Spotify API quota while staying responsive)
-   * - Tab visible + idle/paused: poll every 45s
+   * LOW-LATENCY ADAPTIVE POLLING STRATEGY:
+   * - Tab visible + playing: poll every 3s (with transition snap at track end)
+   * - Tab visible + idle/paused: poll every 5s
    * - Tab hidden/background: 0 polling (preserves battery & rate limits)
-   * - Throttled poll on visibility change / focus (min 15s interval)
+   * - Immediate poll on visibility change / focus (min 2s interval)
    */
   useEffect(() => {
     let active = true;
@@ -152,13 +152,13 @@ export function SpotifyBrand() {
       if (!active) return;
 
       const current = trackRef.current;
-      let delay = current?.playing ? 15000 : 45000;
+      let delay = current?.playing ? 3000 : 5000;
 
-      // Smart track transition snap: if nearing end of song, poll right at track completion (+500ms)
+      // Smart track transition snap: if nearing end of song, poll right at track completion (+300ms)
       if (current?.playing && current.durationMs && current.progressMs) {
         const remaining = current.durationMs - current.progressMs;
-        if (remaining > 500 && remaining < delay) {
-          delay = remaining + 500;
+        if (remaining > 300 && remaining < delay) {
+          delay = remaining + 300;
         }
       }
 
@@ -170,10 +170,10 @@ export function SpotifyBrand() {
 
     const onVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
-        if (Date.now() - lastPollRef.current > 15000) {
+        if (Date.now() - lastPollRef.current > 2000) {
           poll();
         }
-        scheduleNext(trackRef.current?.playing ? 15000 : 45000);
+        scheduleNext(trackRef.current?.playing ? 3000 : 5000);
       } else {
         if (timerId) clearTimeout(timerId);
       }

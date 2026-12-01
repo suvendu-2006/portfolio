@@ -101,6 +101,7 @@ export async function GET() {
     }
 
     let pushesWeek = 0;
+    let pushesMonth = 0;
     let eventsCommitsWeek = 0;
     let eventsCommitsMonth = 0;
     let lastPushAt: string | null = null;
@@ -124,6 +125,7 @@ export async function GET() {
                 eventsCommitsWeek += count;
               }
               if (at >= monthStartKolkata) {
+                pushesMonth += 1;
                 eventsCommitsMonth += count;
               }
               if (!lastPushAt) {
@@ -188,6 +190,7 @@ export async function GET() {
 
     const payload = {
       pushesWeek,
+      pushesMonth,
       commitsWeek,
       commitsToday,
       commitsMonth,

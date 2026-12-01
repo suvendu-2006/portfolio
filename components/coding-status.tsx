@@ -14,6 +14,7 @@ interface WakaState {
 
 interface PushState {
   pushesWeek: number;
+  pushesMonth: number;
   commitsWeek: number;
   commitsToday: number;
   commitsMonth: number;
@@ -128,6 +129,7 @@ export function CodingStatus() {
         if (!alive) return;
         setGithub({
           pushesWeek: d.pushesWeek ?? 0,
+          pushesMonth: d.pushesMonth ?? 0,
           commitsWeek: d.commitsWeek ?? 0,
           commitsToday: d.commitsToday ?? 0,
           commitsMonth: d.commitsMonth ?? 0,
@@ -207,10 +209,10 @@ export function CodingStatus() {
           <span className="font-display text-base font-bold text-ink">
             {github.commitsMonth > 0
               ? `${github.commitsMonth} ${github.commitsMonth === 1 ? "commit" : "commits"}`
-              : `${github.pushesWeek} ${github.pushesWeek === 1 ? "push" : "pushes"}`}
+              : `${github.pushesMonth} ${github.pushesMonth === 1 ? "push" : "pushes"}`}
           </span>
           <span className="text-xs text-muted">
-            {github.commitsMonth > 0 ? "this month on GitHub" : "this week on GitHub"}
+            this month on GitHub
           </span>
         </div>
       ) : null}

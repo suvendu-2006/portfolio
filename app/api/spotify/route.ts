@@ -157,8 +157,8 @@ export async function GET(req: NextRequest) {
   try {
     const now = Date.now();
 
-    // Micro-cache to absorb duplicate requests (15s for active, 45s for idle)
-    const cacheTtl = cached.body?.playing ? 15000 : 45000;
+    // Micro-cache to absorb simultaneous duplicate requests while keeping latency low (2.5s playing, 4s idle)
+    const cacheTtl = cached.body?.playing ? 2500 : 4000;
     if (cached.body && now - cached.at < cacheTtl) {
       return Response.json(cached.body, { headers: NO_CACHE_HEADERS });
     }
@@ -203,8 +203,10 @@ export async function GET(req: NextRequest) {
     }
 
     // 2. Player is idle (status 204, paused with no item, or closed)
-    // Return cached recently-played track if fetched within the last 60s
-    if (lastRecentlyPlayed && now - lastRecentlyPlayedFetchAt < 60000) {
+    // If the track just stopped playing, bypass the recent cache to grab the latest track immediately
+    const justStopped = Boolean(lastKnownTrack?.playing);
+    if (lastKnownTrack) lastKnownTrack = { ...lastKnownTrack, playing: false };
+    if (!justStopped && lastRecentlyPlayed && now - lastRecentlyPlayedFetchAt < 10000) {
       cached = { at: now, body: lastRecentlyPlayed };
       return Response.json(lastRecentlyPlayed, { headers: NO_CACHE_HEADERS });
     }
