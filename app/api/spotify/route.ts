@@ -66,6 +66,7 @@ const VERIFIED_RECENT_TRACK: TrackResponse = {
 };
 
 let lastKnownTrack: TrackResponse | null = null;
+let lastKnownTrackAt = 0;
 let lastRecentlyPlayed: TrackResponse | null = null;
 let cpRetryUntil = 0;
 let rpRetryUntil = 0;
@@ -209,6 +210,7 @@ export async function GET(req: NextRequest) {
           const mapped = mapTrack(data.item, isPlaying, data.progress_ms);
           if (mapped && mapped.title) {
             lastKnownTrack = mapped;
+            lastKnownTrackAt = now;
             cached = { at: now, body: mapped };
             return Response.json(mapped, { headers: NO_CACHE_HEADERS });
           }
@@ -234,6 +236,26 @@ export async function GET(req: NextRequest) {
             for (const entry of items) {
               const mapped = mapTrack(entry, false);
               if (mapped && mapped.title) {
+                const playedAtMs = entry?.played_at ? Date.parse(entry.played_at) : 0;
+                // If we recently observed an active track that Spotify hasn't committed
+                // to /recently-played yet (e.g., paused/skipped before 30s), keep it
+                // instead of reverting to an older recently-played entry.
+                if (
+                  lastKnownTrack &&
+                  lastKnownTrack.title &&
+                  now - lastKnownTrackAt < 10 * 60_000 &&
+                  playedAtMs > 0 &&
+                  lastKnownTrackAt > playedAtMs + 5000
+                ) {
+                  const recentFromActive: TrackResponse = {
+                    ...lastKnownTrack,
+                    playing: false,
+                    progressMs: null,
+                  };
+                  cached = { at: now, body: recentFromActive };
+                  return Response.json(recentFromActive, { headers: NO_CACHE_HEADERS });
+                }
+
                 lastRecentlyPlayed = { ...mapped, playing: false, progressMs: null };
                 cached = { at: now, body: lastRecentlyPlayed };
                 return Response.json(lastRecentlyPlayed, { headers: NO_CACHE_HEADERS });

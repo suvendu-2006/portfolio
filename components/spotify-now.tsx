@@ -73,24 +73,14 @@ export function SpotifyBrand() {
     setArtFailed(false);
   }, [track]);
 
-  // Restore cached track — but ONLY a fresh one. A per-browser cache that
-  // never expires is why Safari and Brave used to show different songs:
-  // each browser froze on whatever IT last saw when the server reported
-  // idle. Expiring after 2 minutes makes every browser converge on the
-  // server's latest recently-played track within one poll cycle.
+  // Clear any legacy localStorage track cache on mount so reloads always
+  // reflect the exact server state instead of flashing an outdated song.
   useEffect(() => {
     try {
       localStorage.removeItem("shuv_spotify_track");
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const at = parsed?.at ?? 0;
-        if (parsed?.track?.title && Date.now() - at < 15_000) {
-          setTrack({ ...parsed.track, playing: false });
-        }
-      }
+      localStorage.removeItem(STORAGE_KEY);
     } catch {
-      /* ignore storage read error */
+      /* ignore storage clear error */
     }
   }, []);
 
@@ -139,9 +129,6 @@ export function SpotifyBrand() {
           trackRef.current = data;
           return prev;
         }
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ track: data, at: Date.now() }));
-        } catch {}
         return data;
       });
     } catch {
