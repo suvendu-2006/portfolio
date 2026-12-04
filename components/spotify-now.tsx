@@ -15,6 +15,35 @@ interface Track {
 
 const STORAGE_KEY = "shuv_spotify_v2";
 
+/** Preload & decode album art before rendering so title and avatar appear together with zero lag. */
+function preloadArt(url?: string, maxWaitMs = 400): Promise<boolean> {
+  if (!url || typeof window === "undefined") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+    const timer = window.setTimeout(() => done(true), maxWaitMs);
+    const img = new window.Image();
+    img.referrerPolicy = "no-referrer";
+    img.onload = () => {
+      window.clearTimeout(timer);
+      done(true);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      done(false);
+    };
+    img.src = url;
+    if (img.complete && img.naturalWidth > 0) {
+      window.clearTimeout(timer);
+      done(true);
+    }
+  });
+}
+
 /** The official Spotify mark. */
 export function SpotifyLogo({ className }: { className?: string }) {
   return (
@@ -90,6 +119,12 @@ export function SpotifyBrand() {
           return data;
         });
         return;
+      }
+
+      // Preload album art BEFORE committing track state so song text & avatar
+      // appear in the exact same paint frame instead of avatar lagging behind
+      if (data.art && trackRef.current?.art !== data.art) {
+        await preloadArt(data.art);
       }
 
       // Genuine active or recently-played track from Spotify
@@ -184,7 +219,9 @@ export function SpotifyBrand() {
       className="relative size-8 shrink-0 select-none"
       aria-label="Spotify playback indicator"
     >
-      {track?.art && !artFailed ? (
+      {!track ? (
+        <div className="size-8 animate-pulse rounded-full border border-line bg-line/70" />
+      ) : track.art && !artFailed ? (
         <div
           className={`relative size-8 overflow-hidden rounded-full border border-line bg-panel shadow-sm ${
             track.playing ? "animate-[spin_8s_linear_infinite] motion-reduce:animate-none" : ""
@@ -195,6 +232,8 @@ export function SpotifyBrand() {
             src={track.art}
             alt={track.title || "Album art"}
             referrerPolicy="no-referrer"
+            decoding="sync"
+            fetchPriority="high"
             onError={() => setArtFailed(true)}
             className="size-full object-cover"
           />
@@ -202,7 +241,9 @@ export function SpotifyBrand() {
           <span className="absolute inset-0 m-auto size-2 rounded-full border border-black/50 bg-bg" />
         </div>
       ) : (
-        <SpotifyLogo className="size-[22px] shrink-0" />
+        <div className="flex size-8 items-center justify-center">
+          <SpotifyLogo className="size-[22px] shrink-0" />
+        </div>
       )}
       {track?.art && !artFailed && (
         <span className="absolute -bottom-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full bg-black ring-1 ring-bg">

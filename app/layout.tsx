@@ -98,6 +98,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${display.variable} ${body.variable} ${serif.variable} ${hand.variable}`}
     >
       <head>
+        <link rel="dns-prefetch" href="https://i.scdn.co" />
+        <link rel="preconnect" href="https://i.scdn.co" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
         <script dangerouslySetInnerHTML={{ __html: consoleSig }} />
         <script
