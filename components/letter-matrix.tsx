@@ -26,10 +26,12 @@ export function LetterMatrix({
     const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // sync the scramble-in with the intro preloader: while the curtain is up
-    // the word waits, on repeat visits it settles almost immediately
+    // the word waits for data-intro="done"; on repeat visits it settles right away
     let introDelay = 250;
-    if (document.documentElement.dataset.intro === "pending") introDelay = 1250;
+    if (document.documentElement.dataset.intro === "pending") introDelay = 0;
     else if (document.documentElement.dataset.intro === "done") introDelay = 120;
+
+    const cleanupFns: Array<() => void> = [];
 
     const randomLetter = (exclude = "") => {
       let ch;
@@ -39,21 +41,58 @@ export function LetterMatrix({
       return ch;
     };
 
-    const flicker = (span: HTMLSpanElement, finalChar: string, cycles: number) => {
-      let i = 0;
-      const timer = setInterval(() => {
-        if (i < cycles) {
-          span.textContent = randomLetter(span.dataset.target || "");
-          i++;
-        } else {
-          clearInterval(timer);
-          if (finalChar) span.textContent = finalChar;
-        }
-      }, 70);
-      return timer;
+    const addTimeout = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(fn, ms);
+      cleanupFns.push(() => window.clearTimeout(id));
+      return id;
     };
 
-    const cleanupTimers: ReturnType<typeof setInterval>[] = [];
+    /** Decelerating RAF scramble: spins briskly early, eases slowly onto finalChar with blur/lift settle. */
+    const smoothScramble = (
+      span: HTMLSpanElement,
+      finalChar: string,
+      durationMs = 460,
+      isWord = false
+    ) => {
+      if (isWord) span.classList.add("lm-scrambling");
+      let rafId = 0;
+      let stopped = false;
+      const t0 = performance.now();
+      let lastSwap = 0;
+      const tick = (now: number) => {
+        if (stopped) return;
+        const p = Math.min(1, (now - t0) / durationMs);
+        // Ease interval smoothly from 42ms -> 130ms as the letter settles
+        const stepMs = 42 + 88 * p * p;
+        if (p < 1) {
+          if (now - lastSwap >= stepMs) {
+            span.textContent = randomLetter(span.textContent || "");
+            lastSwap = now;
+          }
+          rafId = requestAnimationFrame(tick);
+        } else {
+          if (finalChar) span.textContent = finalChar;
+          if (isWord) span.classList.remove("lm-scrambling");
+        }
+      };
+      rafId = requestAnimationFrame(tick);
+      const cancel = () => {
+        stopped = true;
+        cancelAnimationFrame(rafId);
+      };
+      cleanupFns.push(cancel);
+      return cancel;
+    };
+
+    /** Soft breathing crossfade for ambient background ghost reshuffles. */
+    const softSwapGhost = (span: HTMLSpanElement) => {
+      span.classList.add("lm-ghost-fade");
+      addTimeout(() => {
+        span.textContent = randomLetter(span.textContent || "");
+        span.classList.remove("lm-ghost-fade");
+      }, 220);
+    };
+
     const ghosts: HTMLSpanElement[] = [];
     const words_: HTMLSpanElement[] = [];
     const BANNED_WORDS = ["SEX", "FUCK", "SHIT", "ASS", "BITCH", "DICK", "COCK", "PISS", "CUNT", "SLUT"];
@@ -75,6 +114,7 @@ export function LetterMatrix({
           span.dataset.target = ch;
           span.textContent = reduced ? ch : randomLetter();
           span.classList.add("lm-word");
+          if (!reduced) span.classList.add("lm-scrambling");
           words_.push(span);
         } else {
           const ch = randomLetter(used.size < LETTERS.length ? Array.from(used).join("") : "");
@@ -82,7 +122,9 @@ export function LetterMatrix({
           span.textContent = ch;
           ghosts.push(span);
           rowGhosts.push(span);
-          span.addEventListener("pointerenter", () => flicker(span, span.textContent || "", 2));
+          span.addEventListener("pointerenter", () =>
+            smoothScramble(span, span.textContent || "", 280, false)
+          );
         }
         rowEl.appendChild(span);
       }
@@ -101,26 +143,41 @@ export function LetterMatrix({
       container.appendChild(rowEl);
     }
 
+    let introObserver: MutationObserver | null = null;
     if (!reduced) {
-      // scramble-in: word letters settle one by one
-      words_.forEach((span, i) => {
-        const timer = setTimeout(() => {
-          const stop = flicker(span, span.dataset.target || "", 4);
-          cleanupTimers.push(stop);
-        }, introDelay + i * 110);
-        cleanupTimers.push(timer as unknown as ReturnType<typeof setInterval>);
-      });
-      // ambient reshuffle
-      const ambient = setInterval(() => {
+      const startScramble = (baseDelay: number) => {
+        words_.forEach((span, i) => {
+          addTimeout(() => {
+            smoothScramble(span, span.dataset.target || "", 480, true);
+          }, baseDelay + i * 85);
+        });
+      };
+
+      if (document.documentElement.dataset.intro === "pending") {
+        introObserver = new MutationObserver(() => {
+          if (document.documentElement.dataset.intro === "done") {
+            introObserver?.disconnect();
+            introObserver = null;
+            startScramble(100);
+          }
+        });
+        introObserver.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ["data-intro"],
+        });
+      } else {
+        startScramble(introDelay);
+      }
+      // ambient gentle reshuffle
+      const ambient = window.setInterval(() => {
         const span = ghosts[Math.floor(Math.random() * ghosts.length)];
         if (!span) return;
         const rect = span.getBoundingClientRect();
         if (rect.top < window.innerHeight && rect.bottom > 0) {
-          const stop = flicker(span, span.textContent || "", 2);
-          cleanupTimers.push(stop);
+          softSwapGhost(span);
         }
-      }, 1800);
-      cleanupTimers.push(ambient);
+      }, 2100);
+      cleanupFns.push(() => window.clearInterval(ambient));
     }
 
     // mouse parallax — rows drift at opposite depths, lerped.
@@ -176,20 +233,33 @@ export function LetterMatrix({
       const RADIUS = 140;
       let mx = -99999, my = -99999, raf = 0, active = false;
 
-      const paint = () => {
-        // theme colors live as RGB triplets ("95 189 170") in the CSS vars
-        const triplet = (name: string, fb: [number, number, number]) => {
-          const v = getComputedStyle(document.documentElement)
-            .getPropertyValue(name)
-            .trim()
-            .split(/\s+/)
-            .map(Number);
-          return v.length === 3 && v.every(Number.isFinite) ? v : fb;
+      const triplet = (name: string, fb: [number, number, number]): [number, number, number] => {
+        const v = getComputedStyle(document.documentElement)
+          .getPropertyValue(name)
+          .trim()
+          .split(/\s+/)
+          .map(Number);
+        return v.length === 3 && v.every(Number.isFinite) ? [v[0], v[1], v[2]] : fb;
+      };
+      let palette = {
+        a: triplet("--accent", [95, 189, 170]),
+        ghost: triplet("--muted", [122, 122, 130]),
+        ink: triplet("--ink", [244, 244, 245]),
+      };
+      const themeObs = new MutationObserver(() => {
+        palette = {
+          a: triplet("--accent", [95, 189, 170]),
+          ghost: triplet("--muted", [122, 122, 130]),
+          ink: triplet("--ink", [244, 244, 245]),
         };
-        const a = triplet("--accent", [95, 189, 170]);
-        const ghost = triplet("--muted", [122, 122, 130]);
-        const ink = triplet("--ink", [244, 244, 245]);
+      });
+      themeObs.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme"],
+      });
 
+      const paint = () => {
+        const { a, ghost, ink } = palette;
         // read all letter positions first (one layout pass), then write colors
         const rects = letters.map((s) => s.getBoundingClientRect());
         letters.forEach((s, i) => {
@@ -239,6 +309,7 @@ export function LetterMatrix({
       window.addEventListener("pointermove", onMove, { passive: true });
       document.documentElement.addEventListener("pointerleave", onLeave);
       removeRipple = () => {
+        themeObs.disconnect();
         window.removeEventListener("pointermove", onMove);
         document.documentElement.removeEventListener("pointerleave", onLeave);
         cancelAnimationFrame(raf);
@@ -247,10 +318,8 @@ export function LetterMatrix({
     }
 
     return () => {
-      cleanupTimers.forEach((t) => {
-        clearInterval(t);
-        clearTimeout(t);
-      });
+      introObserver?.disconnect();
+      cleanupFns.forEach((fn) => fn());
       removeParallax?.();
       removeRipple?.();
       container.innerHTML = "";

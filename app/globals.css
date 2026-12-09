@@ -97,12 +97,21 @@ select,
 }
 
 .lm-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.05em;
+  height: 1.15em;
+  text-align: center;
   font-family: var(--font-body);
   font-size: clamp(15px, 2.6vmin, 24px);
   color: rgb(var(--muted));
   line-height: 1;
   pointer-events: auto;
-  transition: color 0.4s ease, transform 0.4s ease;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
   user-select: none;
 }
 
@@ -116,6 +125,16 @@ select,
   font-weight: 500;
   font-size: clamp(26px, 5.2vmin, 44px);
   color: rgb(var(--ink));
+}
+
+.lm-word.lm-scrambling {
+  opacity: 0.72;
+  filter: blur(0.6px);
+  transform: translateY(2px);
+}
+
+.lm-ghost-fade {
+  opacity: 0.25;
 }
 
 /* ============================================================
@@ -177,6 +196,20 @@ video::-webkit-media-controls-overlay-enclosure {
   );
 }
 
+/* two skies — dark keeps the night aurora; light gets serene daylight
+   clouds (public/videos/sky-day.mp4). The whole day layer crossfades on
+   theme change and paints above the aurora, below the veil and comets. */
+.sky__day {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.7s ease;
+}
+[data-theme="light"] .sky__day {
+  opacity: 1;
+}
+
 /* comets — brief streaks with a glowing head, occasional (long
    gaps between passes), diagonal top-left → bottom-right */
 .comets i {
@@ -212,14 +245,13 @@ video::-webkit-media-controls-overlay-enclosure {
   100% { transform: translate3d(72vw, 66vh, 0) rotate(44deg); opacity: 0; }
 }
 
-/* light mode: the night footage shows through a pale wash — a soft,
-   misty aurora behind the letters instead of a stark night sky */
+/* light mode: daylight clouds show softly behind the letters */
 [data-theme="light"] .sky__veil {
   background: linear-gradient(
     to bottom,
-    rgb(var(--bg) / 0.62),
-    rgb(var(--bg) / 0.7) 70%,
-    rgb(var(--bg) / 0.94)
+    rgb(var(--bg) / 0.48),
+    rgb(var(--bg) / 0.56) 70%,
+    rgb(var(--bg) / 0.92)
   );
 }
 /* white comets vanish on the pale theme — mint ones read perfectly */
@@ -541,6 +573,10 @@ html {
 html[data-intro="pending"] {
   overflow: hidden;
 }
+html[data-intro="pending"] .terminal-hint {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
 html[data-intro="pending"] :is(.hero-in, .hero-slide, .hero-track, .hero-frame) {
   opacity: 0;
 }
@@ -661,6 +697,49 @@ html[data-intro="done"] .hero-frame {
 @keyframes btn-sheen {
   to {
     transform: translateX(130%) skewX(-12deg);
+  }
+}
+
+/* Periodic 1s light sweep across the vertical "Open to work" ribbon */
+.ribbon-shine {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+}
+.ribbon-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    165deg,
+    transparent 24%,
+    rgb(255 255 255 / 0.22) 42%,
+    rgb(255 255 255 / 0.62) 50%,
+    rgb(255 255 255 / 0.22) 58%,
+    transparent 76%
+  );
+  transform: translateY(-140%) skewY(-14deg);
+  opacity: 0;
+}
+html:not([data-intro="pending"]) .ribbon-shine::after {
+  animation: ribbon-shine 1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes ribbon-shine {
+  0% {
+    transform: translateY(140%) skewY(-14deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  72% {
+    transform: translateY(-140%) skewY(-14deg);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-140%) skewY(-14deg);
+    opacity: 0;
   }
 }
 

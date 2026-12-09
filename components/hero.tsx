@@ -8,28 +8,41 @@ const at = (d: string) => ({ "--d": d }) as CSSProperties;
 
 export function Hero() {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const dayVideoRef = useRef<HTMLVideoElement>(null);
+  const themeLightRef = useRef(false);
 
   // Auto-plays seamlessly across all modern browsers (including Safari, iOS, Chrome, Brave)
-  // without any native play/pause buttons, media bars, or initial freeze
+  // without any native play/pause buttons, media bars, or initial freeze.
+  // Dark theme plays aurora.mp4; light theme crossfades to sky-day.mp4.
   useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return;
+    const aurora = videoRef.current;
+    const day = dayVideoRef.current;
+    if (!aurora && !day) return;
 
-    // Enforce HTML attributes and DOM properties for seamless cross-browser autoplay
-    v.muted = true;
-    v.defaultMuted = true;
-    v.playsInline = true;
-    v.setAttribute("muted", "");
-    v.setAttribute("playsinline", "");
-    v.setAttribute("webkit-playsinline", "");
-    v.removeAttribute("controls");
-
-    const onPlaying = () => {
-      v.setAttribute("data-playing", "true");
+    const prep = (v: HTMLVideoElement | null) => {
+      if (!v) return;
+      v.muted = true;
+      v.defaultMuted = true;
+      v.playsInline = true;
+      v.setAttribute("muted", "");
+      v.setAttribute("playsinline", "");
+      v.setAttribute("webkit-playsinline", "");
+      v.removeAttribute("controls");
     };
-    v.addEventListener("playing", onPlaying);
+    prep(aurora);
+    prep(day);
 
-    const playVideo = () => {
+    const activeVideo = () => (themeLightRef.current ? day : aurora);
+    const inactiveVideo = () => (themeLightRef.current ? aurora : day);
+
+    const isHeroOnScreen = () => {
+      const target = aurora || day;
+      if (!target) return false;
+      const r = target.getBoundingClientRect();
+      return r.bottom > 0 && r.top < window.innerHeight;
+    };
+
+    const playEl = (v: HTMLVideoElement | null) => {
       if (!v) return;
       v.muted = true;
       v.defaultMuted = true;
@@ -40,151 +53,157 @@ export function Hero() {
           p.then(() => {
             v.setAttribute("data-playing", "true");
           }).catch(() => {
-            // If autoplay is restricted by Safari Low Power Mode,
-            // video stays at opacity-0 so WebKit's native overlay play/pause
-            // button is 100% invisible while the high-res poster displays!
+            // Keep video at opacity-0 if Low Power Mode blocks autoplay so native
+            // controls stay invisible while the high-res poster displays.
             v.removeAttribute("data-playing");
           });
         }
       }
     };
 
-    const isHeroOnScreen = () => {
-      const r = v.getBoundingClientRect();
-      return r.bottom > 0 && r.top < window.innerHeight;
-    };
-
-    // 1. Kick off playback listeners
-    const onMediaReady = () => {
-      if (document.documentElement.dataset.intro !== "pending") {
-        playVideo();
+    const syncThemePlayback = () => {
+      themeLightRef.current = document.documentElement.dataset.theme === "light";
+      const act = activeVideo();
+      const inact = inactiveVideo();
+      if (inact && !inact.paused) inact.pause();
+      if (document.visibilityState === "visible" && isHeroOnScreen()) {
+        playEl(act);
       }
     };
-    v.addEventListener("canplay", onMediaReady);
-    v.addEventListener("loadeddata", onMediaReady);
-    v.addEventListener("loadedmetadata", onMediaReady);
 
-    // 2. Preloader synchronization:
-    // If the intro curtain is currently pending, wait until it lifts (data-intro="done")
-    // before attempting playback, preventing Safari occluded autoplay blocks!
-    let introObserver: MutationObserver | null = null;
-    const checkIntro = () => {
-      if (document.documentElement.dataset.intro === "done") {
-        playVideo();
-        if (introObserver) {
-          introObserver.disconnect();
-          introObserver = null;
+    const bindListeners = (v: HTMLVideoElement | null) => {
+      if (!v) return () => {};
+      const onPlaying = () => v.setAttribute("data-playing", "true");
+      const onMediaReady = () => {
+        if (v === activeVideo() && document.documentElement.dataset.intro !== "pending") {
+          playEl(v);
+        }
+      };
+      const onError = () => {
+        const src = v.getAttribute("src");
+        if (src && !v.dataset.errorRecovering) {
+          v.dataset.errorRecovering = "1";
+          v.src = src;
+          v.load();
+          if (v === activeVideo()) playEl(v);
+          setTimeout(() => delete v.dataset.errorRecovering, 2000);
+        }
+      };
+      const onEnded = () => {
+        v.currentTime = 0;
+        if (v === activeVideo()) playEl(v);
+      };
+
+      v.addEventListener("playing", onPlaying);
+      v.addEventListener("canplay", onMediaReady);
+      v.addEventListener("loadeddata", onMediaReady);
+      v.addEventListener("loadedmetadata", onMediaReady);
+      v.addEventListener("error", onError);
+      v.addEventListener("ended", onEnded);
+
+      return () => {
+        v.removeEventListener("playing", onPlaying);
+        v.removeEventListener("canplay", onMediaReady);
+        v.removeEventListener("loadeddata", onMediaReady);
+        v.removeEventListener("loadedmetadata", onMediaReady);
+        v.removeEventListener("error", onError);
+        v.removeEventListener("ended", onEnded);
+      };
+    };
+
+    const unbindAurora = bindListeners(aurora);
+    const unbindDay = bindListeners(day);
+
+    // Sync initial theme & attempt playback immediately
+    syncThemePlayback();
+
+    // Watch both data-theme (light <-> dark) and data-intro (pending -> done)
+    const htmlObs = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.attributeName === "data-theme") {
+          syncThemePlayback();
+        } else if (
+          m.attributeName === "data-intro" &&
+          document.documentElement.dataset.intro === "done"
+        ) {
+          syncThemePlayback();
         }
       }
-    };
+    });
+    htmlObs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "data-intro"],
+    });
 
-    // Attempt playback IMMEDIATELY (muted) — if it succeeds the video is
-    // already mid-frame when the curtain lifts; waiting for the intro was
-    // costing the first-second autoplay on some setups.
-    playVideo();
-
-    if (document.documentElement.dataset.intro === "pending") {
-      introObserver = new MutationObserver(checkIntro);
-      introObserver.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ["data-intro"],
-      });
-      setTimeout(playVideo, 1200);
-    } else {
-      playVideo();
-    }
-
-    // Error recovery — a stale/errored media element (e.g. after a dev
-    // server swap) never recovers on its own; reload the source and retry.
-    const onError = () => {
-      const src = v.getAttribute("src");
-      if (src && !v.dataset.errorRecovering) {
-        v.dataset.errorRecovering = "1";
-        v.src = src;
-        v.load();
-        playVideo();
-        setTimeout(() => delete v.dataset.errorRecovering, 2000);
-      }
-    };
-    v.addEventListener("error", onError);
-
-    // 3. Document visibility & Window focus
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
-        if (isHeroOnScreen()) playVideo();
+        if (isHeroOnScreen()) playEl(activeVideo());
       } else {
-        if (!v.paused) v.pause();
+        if (aurora && !aurora.paused) aurora.pause();
+        if (day && !day.paused) day.pause();
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onVisibility);
 
-    // 4. One-time user interaction fallback for strict Low-Power Mode environments
     const onFirstUserAction = () => {
-      if (v.paused && isHeroOnScreen()) {
-        playVideo();
+      const act = activeVideo();
+      if (act && act.paused && isHeroOnScreen()) {
+        playEl(act);
       }
     };
     window.addEventListener("pointerdown", onFirstUserAction, { once: true, passive: true });
     window.addEventListener("touchstart", onFirstUserAction, { once: true, passive: true });
     window.addEventListener("keydown", onFirstUserAction, { once: true, passive: true });
 
-    // 5. IntersectionObserver: pause video when scrolled off-screen to free GPU; resume when back
     let io: IntersectionObserver | null = null;
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const observeTarget = aurora || day;
+    if (observeTarget && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       io = new IntersectionObserver(
         ([entry]) => {
           if (entry.isIntersecting) {
-            if (document.visibilityState === "visible") playVideo();
+            if (document.visibilityState === "visible") playEl(activeVideo());
           } else {
-            if (!v.paused) v.pause();
+            if (aurora && !aurora.paused) aurora.pause();
+            if (day && !day.paused) day.pause();
           }
         },
         { threshold: 0 }
       );
-      io.observe(v);
+      io.observe(observeTarget);
     }
 
-    // 6. Watchdog: every 2.5s, un-freeze stalled frames if playing but not advancing
     let lastTime = -1;
     let stuck = 0;
     const watchdog = window.setInterval(() => {
+      const act = activeVideo();
+      if (!act) return;
       if (document.visibilityState !== "visible") return;
-      if (v.paused) return; // Never fight an intentional pause
+      if (act.paused) return;
       if (!isHeroOnScreen()) return;
       if (document.documentElement.dataset.intro === "pending") return;
 
-      if (Math.abs(v.currentTime - lastTime) < 0.01) {
+      if (Math.abs(act.currentTime - lastTime) < 0.01) {
         stuck += 1;
         if (stuck >= 2) {
           stuck = 0;
-          v.currentTime = 0.001;
-          playVideo();
+          act.currentTime = 0.001;
+          playEl(act);
         }
       } else {
         stuck = 0;
       }
-      lastTime = v.currentTime;
+      lastTime = act.currentTime;
     }, 2500);
 
-    const onEnded = () => {
-      v.currentTime = 0;
-      playVideo();
-    };
-    v.addEventListener("ended", onEnded);
-
     return () => {
-      if (introObserver) introObserver.disconnect();
+      htmlObs.disconnect();
       if (io) io.disconnect();
       window.clearInterval(watchdog);
-      v.removeEventListener("error", onError);
+      unbindAurora();
+      unbindDay();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onVisibility);
-      v.removeEventListener("playing", onPlaying);
-      v.removeEventListener("canplay", onMediaReady);
-      v.removeEventListener("loadeddata", onMediaReady);
-      v.removeEventListener("loadedmetadata", onMediaReady);
-      v.removeEventListener("ended", onEnded);
       window.removeEventListener("pointerdown", onFirstUserAction);
       window.removeEventListener("touchstart", onFirstUserAction);
       window.removeEventListener("keydown", onFirstUserAction);
@@ -197,9 +216,9 @@ export function Hero() {
       aria-label="Introduction"
     >
       <div className="relative flex min-h-svh flex-1 flex-col overflow-hidden">
-        {/* real aurora footage + falling comets — the hero sky */}
+        {/* real aurora footage (dark) + daylight sky (light) + falling comets — the hero sky */}
         <div className="sky" aria-hidden="true">
-          {/* Static high-res aurora poster: instant visual without native browser play button */}
+          {/* Dark sky: aurora poster + video */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/images/aurora-poster.jpg"
@@ -220,6 +239,29 @@ export function Hero() {
             aria-hidden="true"
             src="/videos/aurora.mp4"
           />
+          {/* Light sky: serene daylight clouds */}
+          <div className="sky__day">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/sky-day-poster.jpg"
+              alt=""
+              className="sky__poster pointer-events-none select-none"
+            />
+            <video
+              ref={dayVideoRef}
+              className="sky__video pointer-events-none select-none opacity-0 transition-opacity duration-700 data-[playing=true]:opacity-100"
+              muted
+              loop
+              playsInline
+              controls={false}
+              disablePictureInPicture
+              disableRemotePlayback
+              preload="auto"
+              tabIndex={-1}
+              aria-hidden="true"
+              src="/videos/sky-day.mp4"
+            />
+          </div>
           <div className="sky__veil" />
           <div className="comets">
             <i />
@@ -256,7 +298,7 @@ export function Hero() {
         >
           <a
             href="#contact"
-            className="rotate-180 rounded-sm bg-accent px-2.5 py-4 text-[10px] font-medium uppercase tracking-[0.22em] text-bg [writing-mode:vertical-rl] transition-transform duration-300 hover:scale-[1.04]"
+            className="ribbon-shine rotate-180 rounded-sm bg-accent px-2.5 py-4 text-[10px] font-medium uppercase tracking-[0.22em] text-bg [writing-mode:vertical-rl] transition-transform duration-300 hover:scale-[1.04]"
           >
             Open to work
           </a>
