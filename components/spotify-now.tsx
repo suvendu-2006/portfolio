@@ -98,12 +98,18 @@ export function SpotifyBrand() {
       if (res.status === 501 || !res.ok) return;
 
       const data: Track = await res.json();
-      if (!data || !data.title) return;
+      if (!data) return;
 
       // Handle server fallback vs genuine track
       if (data.idle) {
+        if (data.art && trackRef.current?.art !== data.art) {
+          await preloadArt(data.art);
+        }
         setTrack((prev) => {
           if (prev?.title && !prev.idle) {
+            return { ...prev, playing: false };
+          }
+          if (!data.title && prev?.title) {
             return { ...prev, playing: false };
           }
           return data;
@@ -163,7 +169,7 @@ export function SpotifyBrand() {
       if (!active) return;
 
       const current = trackRef.current;
-      let delay = current?.playing ? 3000 : 5000;
+      let delay = current?.playing ? 8000 : 25000;
 
       // Smart track transition snap: if nearing end of song, poll right at track completion (+300ms)
       if (current?.playing && current.durationMs && current.progressMs) {
@@ -181,10 +187,10 @@ export function SpotifyBrand() {
 
     const onVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
-        if (Date.now() - lastPollRef.current > 2000) {
+        if (Date.now() - lastPollRef.current > 6000) {
           poll();
         }
-        scheduleNext(trackRef.current?.playing ? 3000 : 5000);
+        scheduleNext(trackRef.current?.playing ? 8000 : 25000);
       } else {
         if (timerId) clearTimeout(timerId);
       }
@@ -272,6 +278,10 @@ export function SpotifyBrand() {
               {track.artist}
             </span>
           )}
+        </span>
+      ) : track ? (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
+          <span>Spotify</span>
         </span>
       ) : (
         <span className="flex min-w-0 flex-col gap-1" aria-hidden="true">
