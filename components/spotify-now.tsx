@@ -14,9 +14,12 @@ interface Track {
 }
 
 const STORAGE_KEY = "shuv_spotify_v2";
+const POLL_PLAYING_MS = 1200;
+const POLL_IDLE_MS = 2200;
+const FOCUS_DEBOUNCE_MS = 400;
 
 /** Preload & decode album art before rendering so title and avatar appear together with zero lag. */
-function preloadArt(url?: string, maxWaitMs = 400): Promise<boolean> {
+function preloadArt(url?: string, maxWaitMs = 140): Promise<boolean> {
   if (!url || typeof window === "undefined") return Promise.resolve(false);
   return new Promise((resolve) => {
     let settled = false;
@@ -85,18 +88,24 @@ export function SpotifyBrand() {
   }, []);
 
   const lastPollRef = useRef(0);
+  const errStreakRef = useRef(0);
 
-  const poll = useCallback(async () => {
+  const poll = useCallback(async (fresh = false) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     lastPollRef.current = Date.now();
     try {
-      const res = await fetch(`/api/spotify?_t=${Date.now()}`, {
+      const qs = fresh ? `fresh=1&_t=${Date.now()}` : `_t=${Date.now()}`;
+      const res = await fetch(`/api/spotify?${qs}`, {
         cache: "no-store",
         headers: { Pragma: "no-cache" },
       });
-      if (res.status === 501 || !res.ok) return;
+      if (res.status === 501 || !res.ok) {
+        errStreakRef.current = Math.min(errStreakRef.current + 1, 3);
+        return;
+      }
 
+      errStreakRef.current = 0;
       const data: Track = await res.json();
       if (!data) return;
 
@@ -138,6 +147,7 @@ export function SpotifyBrand() {
         return data;
       });
     } catch {
+      errStreakRef.current = Math.min(errStreakRef.current + 1, 3);
       /* preserve existing track on transient network blip */
     } finally {
       inFlightRef.current = false;
@@ -145,56 +155,83 @@ export function SpotifyBrand() {
   }, []);
 
   /**
-   * LOW-LATENCY ADAPTIVE POLLING STRATEGY:
-   * - Tab visible + playing: poll every 3s (with transition snap at track end)
-   * - Tab visible + idle/paused: poll every 5s
+   * ULTRA-LOW-LATENCY ADAPTIVE POLLING STRATEGY:
+   * - Tab visible + playing: poll every 1.5s (plus exact track-end snap +200ms)
+   * - Tab visible + idle/paused: poll every 2.5s
    * - Tab hidden/background: 0 polling (preserves battery & rate limits)
-   * - Immediate poll on visibility change / focus (min 2s interval)
+   * - Immediate `?fresh=1` sync on focus, visibility restore, or intro -> hero reveal
    */
   useEffect(() => {
     let active = true;
     let timerId: ReturnType<typeof setTimeout> | undefined;
 
+    const getDelay = () => {
+      if (errStreakRef.current > 0) {
+        return Math.min(12000, 3000 * 2 ** (errStreakRef.current - 1));
+      }
+      const current = trackRef.current;
+      let delay = current?.playing ? POLL_PLAYING_MS : POLL_IDLE_MS;
+
+      // Smart track transition snap: if nearing end of song, poll right at track completion (+200ms)
+      if (current?.playing && current.durationMs && current.progressMs !== null && current.progressMs !== undefined) {
+        const remaining = current.durationMs - current.progressMs;
+        if (remaining > 200 && remaining < delay) {
+          delay = remaining + 200;
+        }
+      }
+      return delay;
+    };
+
     const scheduleNext = (delayMs: number) => {
       if (!active) return;
       if (timerId) clearTimeout(timerId);
-      timerId = setTimeout(tick, delayMs);
+      timerId = setTimeout(() => void tick(false), delayMs);
     };
 
-    const tick = async () => {
+    const tick = async (fresh = false) => {
       if (!active) return;
       if (document.visibilityState !== "visible") return;
-
-      await poll();
-      if (!active) return;
-
-      const current = trackRef.current;
-      let delay = current?.playing ? 8000 : 25000;
-
-      // Smart track transition snap: if nearing end of song, poll right at track completion (+300ms)
-      if (current?.playing && current.durationMs && current.progressMs) {
-        const remaining = current.durationMs - current.progressMs;
-        if (remaining > 300 && remaining < delay) {
-          delay = remaining + 300;
-        }
+      if (inFlightRef.current) return;
+      if (timerId) {
+        clearTimeout(timerId);
+        timerId = undefined;
       }
 
-      scheduleNext(delay);
+      await poll(fresh);
+      if (!active || document.visibilityState !== "visible") return;
+
+      scheduleNext(getDelay());
     };
 
-    // Initial poll
-    tick();
+    // Initial live fetch immediately on mount
+    void tick(true);
 
     const onVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
-        if (Date.now() - lastPollRef.current > 6000) {
-          poll();
+        if (Date.now() - lastPollRef.current >= FOCUS_DEBOUNCE_MS) {
+          void tick(true);
+        } else {
+          scheduleNext(getDelay());
         }
-        scheduleNext(trackRef.current?.playing ? 8000 : 25000);
       } else {
         if (timerId) clearTimeout(timerId);
       }
     };
+
+    // Also refresh immediately when intro curtain opens onto the Hero
+    let introObserver: MutationObserver | undefined;
+    const html = document.documentElement;
+    if (html.dataset.intro !== "done") {
+      introObserver = new MutationObserver(() => {
+        if (html.dataset.intro === "done") {
+          introObserver?.disconnect();
+          if (document.visibilityState === "visible" && Date.now() - lastPollRef.current >= FOCUS_DEBOUNCE_MS) {
+            void tick(true);
+          }
+        }
+      });
+      introObserver.observe(html, { attributes: true, attributeFilter: ["data-intro"] });
+    }
 
     window.addEventListener("focus", onVisibilityOrFocus);
     document.addEventListener("visibilitychange", onVisibilityOrFocus);
@@ -202,6 +239,7 @@ export function SpotifyBrand() {
     return () => {
       active = false;
       if (timerId) clearTimeout(timerId);
+      introObserver?.disconnect();
       window.removeEventListener("focus", onVisibilityOrFocus);
       document.removeEventListener("visibilitychange", onVisibilityOrFocus);
     };

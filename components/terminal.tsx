@@ -100,7 +100,7 @@ export function Terminal() {
         ];
       case "spotify": {
         try {
-          const res = await fetch("/api/spotify");
+          const res = await fetch(`/api/spotify?fresh=1&_t=${Date.now()}`, { cache: "no-store" });
           const d = await res.json();
           if (!d.title) return [out("spotify is quiet right now — try again later.")];
           return [ok(`${d.playing ? "now playing" : "last played"} — "${d.title}" · ${d.artist}`, d.url)];

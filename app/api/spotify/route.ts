@@ -20,7 +20,23 @@ const NO_CACHE_HEADERS = {
 const REDIS_CACHE_KEY = "shuv:spotify:cache";
 const REDIS_LAST_KEY = "shuv:spotify:last_track";
 const REDIS_RP_AT_KEY = "shuv:spotify:rp_checked_at";
+const REDIS_TOKEN_KEY = "shuv:spotify:oauth";
 const LOCAL_LAST_FILE = path.join(os.tmpdir(), "shuv-spotify-last.json");
+
+const PLAYING_CACHE_MS = 1000;
+const IDLE_CACHE_MS = 2000;
+const FRESH_MIN_AGE_MS = 600;
+const RECENTLY_PLAYED_COOLDOWN_MS = 15_000;
+
+interface CachedOAuth {
+  token: string;
+  expiry: number;
+}
+
+interface CachedBody {
+  at: number;
+  body: TrackResponse;
+}
 
 interface SpotifyImage {
   url: string;
@@ -84,11 +100,18 @@ let rpRetryUntil = 0;
 let cached: { at: number; body: TrackResponse | null } = { at: 0, body: null };
 let accessToken: string | null = null;
 let tokenExpiry = 0;
+let redisClient: Redis | null | undefined;
+let localCredsCache: Record<string, string> | null = null;
+let inflightRefresh: Promise<TrackResponse> | null = null;
 
 function readEnvLocalFallback(): Record<string, string> {
+  if (localCredsCache) return localCredsCache;
   try {
     const p = path.join(process.cwd(), ".env.local");
-    if (!fs.existsSync(p)) return {};
+    if (!fs.existsSync(p)) {
+      localCredsCache = {};
+      return localCredsCache;
+    }
     const out: Record<string, string> = {};
     for (const raw of fs.readFileSync(p, "utf8").split(/\r?\n/)) {
       const line = raw.trim();
@@ -98,6 +121,7 @@ function readEnvLocalFallback(): Record<string, string> {
       const v = line.slice(idx + 1).trim().replace(/^["']|["']$/g, "");
       out[k] = v;
     }
+    localCredsCache = out;
     return out;
   } catch {
     return {};
@@ -122,6 +146,7 @@ function getSpotifyCreds() {
 }
 
 function getRedis(): Redis | null {
+  if (redisClient !== undefined) return redisClient;
   const url =
     process.env.UPSTASH_REDIS_REST_URL ||
     process.env.KV_REST_API_URL ||
@@ -134,32 +159,57 @@ function getRedis(): Redis | null {
     process.env.STORAGE_REST_API_TOKEN ||
     process.env.STORAGE_TOKEN ||
     process.env.REDIS_REST_API_TOKEN;
-  if (!url || !token || url.includes("[SENSITIVE]") || token.includes("[SENSITIVE]")) return null;
-  return new Redis({ url, token });
+  if (!url || !token || url.includes("[SENSITIVE]") || token.includes("[SENSITIVE]")) {
+    redisClient = null;
+    return null;
+  }
+  redisClient = new Redis({ url, token });
+  return redisClient;
 }
 
-async function persistTrack(track: TrackResponse, cacheTtlSec = 10) {
-  if (!track.title) return;
-  const sig = `${track.title}|${track.artist}|${track.url}`;
-  const cleanIdle: TrackResponse = { ...track, playing: false, progressMs: null };
-  if (sig !== lastPersistedSig) {
+async function persistTrack(
+  track: TrackResponse,
+  cacheTtlSec = 4,
+  updatedOAuth?: CachedOAuth,
+  rpAtNow?: number
+) {
+  const hasTitle = Boolean(track.title);
+  const sig = hasTitle ? `${track.title}|${track.artist}|${track.url}` : "";
+  const cleanIdle: TrackResponse | null = hasTitle
+    ? { ...track, playing: false, progressMs: null }
+    : null;
+  if (hasTitle && sig !== lastPersistedSig) {
     try {
       fs.writeFileSync(LOCAL_LAST_FILE, JSON.stringify(cleanIdle), "utf8");
     } catch {}
   }
   const redis = getRedis();
   if (!redis) {
-    lastPersistedSig = sig;
+    if (hasTitle) lastPersistedSig = sig;
     return;
   }
   try {
-    const cacheEntry = { at: Date.now(), body: track };
-    const ops: Promise<unknown>[] = [redis.set(REDIS_CACHE_KEY, cacheEntry, { ex: cacheTtlSec })];
-    if (sig !== lastPersistedSig) {
-      lastPersistedSig = sig;
-      ops.push(redis.set(REDIS_LAST_KEY, cleanIdle));
+    const pipe = redis.pipeline();
+    let count = 0;
+    if (hasTitle) {
+      pipe.set(REDIS_CACHE_KEY, { at: Date.now(), body: track }, { ex: cacheTtlSec });
+      count++;
+      if (sig !== lastPersistedSig && cleanIdle) {
+        lastPersistedSig = sig;
+        pipe.set(REDIS_LAST_KEY, cleanIdle);
+        count++;
+      }
     }
-    await Promise.all(ops);
+    if (updatedOAuth) {
+      const ttlSec = Math.max(60, Math.floor((updatedOAuth.expiry - Date.now()) / 1000));
+      pipe.set(REDIS_TOKEN_KEY, updatedOAuth, { ex: ttlSec });
+      count++;
+    }
+    if (typeof rpAtNow === "number") {
+      pipe.set(REDIS_RP_AT_KEY, rpAtNow, { ex: 60 });
+      count++;
+    }
+    if (count > 0) await pipe.exec();
   } catch {
     /* non-fatal if Redis write fails */
   }
@@ -187,9 +237,8 @@ async function readLastPersistedTrack(): Promise<TrackResponse | null> {
 }
 
 /**
- * fetch with an abort timeout + one retry. Spotify connects can hang on
- * flaky networks / cold CDNs — a single slow connect used to instantly
- * fall back to stale data; a retry usually gets through.
+ * Fast abort timeout + 1 retry on network error so transient blips fail over cleanly
+ * without cutting off slow cold TLS connects prematurely.
  */
 async function spotifyFetch(url: string, init: RequestInit = {}, timeoutMs = 8000): Promise<Response> {
   let lastErr: unknown;
@@ -208,8 +257,12 @@ async function spotifyFetch(url: string, init: RequestInit = {}, timeoutMs = 800
   throw lastErr instanceof Error ? lastErr : new Error("spotify fetch failed");
 }
 
-async function getAccessToken(clientId: string, clientSecret: string, refreshToken: string) {
-  if (accessToken && Date.now() < tokenExpiry) return accessToken;
+async function getAccessToken(
+  clientId: string,
+  clientSecret: string,
+  refreshToken: string
+): Promise<{ token: string; updatedOAuth?: CachedOAuth }> {
+  if (accessToken && Date.now() < tokenExpiry) return { token: accessToken };
   const res = await spotifyFetch(
     "https://accounts.spotify.com/api/token",
     {
@@ -228,8 +281,11 @@ async function getAccessToken(clientId: string, clientSecret: string, refreshTok
   if (!res.ok) throw new Error("token refresh failed: " + res.status);
   const data = await res.json();
   accessToken = data.access_token;
-  tokenExpiry = Date.now() + (data.expires_in - 60) * 1000;
-  return accessToken as string;
+  tokenExpiry = Date.now() + (data.expires_in - 90) * 1000;
+  return {
+    token: accessToken as string,
+    updatedOAuth: { token: accessToken as string, expiry: tokenExpiry },
+  };
 }
 
 function pickAvatarUrl(images?: SpotifyImage[]): string {
@@ -260,7 +316,189 @@ function mapTrack(item: SpotifyItemContainer, playing: boolean, progressMs?: num
   };
 }
 
-export async function GET(_req: NextRequest) {
+async function refreshFromUpstream(
+  clientId: string,
+  clientSecret: string,
+  refreshToken: string,
+  fresh: boolean
+): Promise<TrackResponse> {
+  const now = Date.now();
+  const redis = getRedis();
+
+  let sharedLast: TrackResponse | null = null;
+  let sharedWasPlaying = false;
+  let sharedRpAt = lastRecentlyPlayedCheckedAt;
+
+  // Single-roundtrip batched Redis read for micro-cache, shared OAuth token, last track & RP cooldown
+  if (redis) {
+    try {
+      const [sharedCache, sharedOAuth, persistedLast, storedRpAt] = await redis.mget<
+        [CachedBody | null, CachedOAuth | null, TrackResponse | null, number | null]
+      >(REDIS_CACHE_KEY, REDIS_TOKEN_KEY, REDIS_LAST_KEY, REDIS_RP_AT_KEY);
+
+      if (sharedOAuth?.token && typeof sharedOAuth.expiry === "number" && now < sharedOAuth.expiry) {
+        if (!accessToken || sharedOAuth.expiry > tokenExpiry) {
+          accessToken = sharedOAuth.token;
+          tokenExpiry = sharedOAuth.expiry;
+        }
+      }
+      if (persistedLast?.title) {
+        sharedLast = { ...persistedLast, playing: false, progressMs: null, idle: true };
+        if (!lastRecentlyPlayed) lastRecentlyPlayed = sharedLast;
+      }
+      if (typeof storedRpAt === "number") {
+        sharedRpAt = Math.max(sharedRpAt, storedRpAt);
+      }
+
+      if (sharedCache?.body?.title) {
+        sharedWasPlaying = Boolean(sharedCache.body.playing);
+        const sharedTtl = fresh
+          ? FRESH_MIN_AGE_MS
+          : sharedCache.body.playing
+            ? PLAYING_CACHE_MS
+            : IDLE_CACHE_MS;
+        if (now - sharedCache.at < sharedTtl) {
+          cached = { at: sharedCache.at, body: sharedCache.body };
+          return sharedCache.body;
+        }
+      }
+    } catch {
+      /* continue to live Spotify fetch */
+    }
+  }
+
+  // If both endpoints are currently rate-limited, return genuine cached/persisted track
+  if (now < cpRetryUntil && now < rpRetryUntil) {
+    return lastRecentlyPlayed || lastKnownTrack || sharedLast || (await readLastPersistedTrack()) || EMPTY_TRACK;
+  }
+
+  let { token, updatedOAuth } = await getAccessToken(clientId, clientSecret, refreshToken);
+  const wasPlaying = Boolean(lastKnownTrack?.playing || sharedWasPlaying);
+
+  // Query currently-playing (handles both playing & paused tracks/episodes)
+  if (now >= cpRetryUntil) {
+    let playingRes = await spotifyFetch(
+      "https://api.spotify.com/v1/me/player/currently-playing?additional_types=track,episode",
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    if (playingRes.status === 401) {
+      accessToken = null;
+      tokenExpiry = 0;
+      const refreshed = await getAccessToken(clientId, clientSecret, refreshToken);
+      token = refreshed.token;
+      updatedOAuth = refreshed.updatedOAuth;
+      playingRes = await spotifyFetch(
+        "https://api.spotify.com/v1/me/player/currently-playing?additional_types=track,episode",
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+    }
+
+    if (playingRes.status === 429) {
+      const retryHeader = playingRes.headers.get("retry-after");
+      const parsed = retryHeader ? parseInt(retryHeader, 10) : 60;
+      const retrySec = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 300) : 60;
+      cpRetryUntil = Date.now() + retrySec * 1000;
+    } else if (playingRes.status === 200) {
+      const data = await playingRes.json().catch(() => null);
+      if (data && data.item) {
+        const isPlaying = Boolean(data.is_playing);
+        const mapped = mapTrack(data.item, isPlaying, data.progress_ms);
+        if (mapped && mapped.title) {
+          const settledAt = Date.now();
+          const sig = `${mapped.title}|${mapped.artist}|${mapped.url}`;
+          const needsAwait = Boolean(updatedOAuth || sig !== lastPersistedSig);
+          lastKnownTrack = mapped;
+          lastKnownTrackAt = settledAt;
+          cached = { at: settledAt, body: mapped };
+          const p = persistTrack(mapped, 4, updatedOAuth);
+          if (needsAwait) await p;
+          else void p;
+          return mapped;
+        }
+      }
+    }
+  }
+
+  if (lastKnownTrack) lastKnownTrack = { ...lastKnownTrack, playing: false };
+
+  // Player idle -> poll /recently-played at most every 15s (or immediately when playback just stopped)
+  const preRpNow = Date.now();
+  if ((wasPlaying || preRpNow - sharedRpAt >= RECENTLY_PLAYED_COOLDOWN_MS) && preRpNow >= rpRetryUntil) {
+    lastRecentlyPlayedCheckedAt = preRpNow;
+    try {
+      const recentRes = await spotifyFetch(
+        "https://api.spotify.com/v1/me/player/recently-played?limit=5",
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      if (recentRes.ok) {
+        const recentData = await recentRes.json().catch(() => null);
+        const items = recentData?.items;
+        if (Array.isArray(items) && items.length > 0) {
+          for (const entry of items) {
+            const mapped = mapTrack(entry, false);
+            if (mapped && mapped.title) {
+              const settledAt = Date.now();
+              const playedAtMs = entry?.played_at ? Date.parse(entry.played_at) : 0;
+              if (
+                lastKnownTrack &&
+                lastKnownTrack.title &&
+                settledAt - lastKnownTrackAt < 10 * 60_000 &&
+                playedAtMs > 0 &&
+                lastKnownTrackAt > playedAtMs + 5000
+              ) {
+                const recentFromActive: TrackResponse = {
+                  ...lastKnownTrack,
+                  playing: false,
+                  progressMs: null,
+                };
+                lastRecentlyPlayedCheckedAt = settledAt;
+                cached = { at: settledAt, body: recentFromActive };
+                await persistTrack(recentFromActive, 4, updatedOAuth, settledAt);
+                return recentFromActive;
+              }
+
+              lastRecentlyPlayed = { ...mapped, playing: false, progressMs: null };
+              lastRecentlyPlayedCheckedAt = settledAt;
+              cached = { at: settledAt, body: lastRecentlyPlayed };
+              await persistTrack(lastRecentlyPlayed, 4, updatedOAuth, settledAt);
+              return lastRecentlyPlayed;
+            }
+          }
+        }
+      } else if (recentRes.status === 429) {
+        const retryHeader = recentRes.headers.get("retry-after");
+        const parsed = retryHeader ? parseInt(retryHeader, 10) : 60;
+        const retrySec = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 300) : 60;
+        rpRetryUntil = Date.now() + retrySec * 1000;
+      }
+    } catch (err) {
+      console.error("Spotify recently-played fetch error:", err);
+    }
+  }
+
+  // Fallback to in-memory or Redis/disk persisted real track
+  const idleTrack =
+    lastRecentlyPlayed ||
+    (lastKnownTrack?.title ? { ...lastKnownTrack, playing: false, progressMs: null } : null) ||
+    sharedLast ||
+    (await readLastPersistedTrack());
+
+  if (idleTrack) {
+    const settledAt = Date.now();
+    lastRecentlyPlayed = idleTrack;
+    cached = { at: settledAt, body: idleTrack };
+    const p = persistTrack(idleTrack, 4, updatedOAuth);
+    if (updatedOAuth) await p;
+    else void p;
+    return idleTrack;
+  }
+
+  return EMPTY_TRACK;
+}
+
+export async function GET(req: NextRequest) {
   if (process.env.SPOTIFY_DEMO === "1") {
     return Response.json(
       {
@@ -286,159 +524,29 @@ export async function GET(_req: NextRequest) {
 
   try {
     const now = Date.now();
+    const fresh = req.nextUrl.searchParams.get("fresh") === "1";
 
-    // 1. In-memory micro-cache (8s playing, 20s idle)
-    const cacheTtl = cached.body?.playing ? 8000 : 20000;
+    // 1. In-memory zero-hop micro-cache (1.5s playing, 2.5s idle, 0.8s on explicit focus/live wakeup)
+    const cacheTtl = fresh
+      ? FRESH_MIN_AGE_MS
+      : cached.body?.playing
+        ? PLAYING_CACHE_MS
+        : IDLE_CACHE_MS;
     if (cached.body && cached.body.title && now - cached.at < cacheTtl) {
       return Response.json(cached.body, { headers: NO_CACHE_HEADERS });
     }
 
-    // 2. Shared cross-instance Redis micro-cache (prevents multi-instance bursts triggering 429)
-    const redis = getRedis();
-    if (redis) {
-      try {
-        const shared = await redis.get<{ at: number; body: TrackResponse }>(REDIS_CACHE_KEY);
-        const sharedTtl = shared?.body?.playing ? 8000 : 20000;
-        if (shared?.body?.title && now - shared.at < sharedTtl) {
-          cached = { at: shared.at, body: shared.body };
-          return Response.json(shared.body, { headers: NO_CACHE_HEADERS });
+    // 2. Single-flight deduplication across concurrent requests on the same instance
+    if (!inflightRefresh) {
+      inflightRefresh = refreshFromUpstream(clientId, clientSecret, refreshToken, fresh).finally(
+        () => {
+          inflightRefresh = null;
         }
-      } catch {
-        /* continue to live Spotify fetch */
-      }
-    }
-
-    // 3. If both endpoints are currently rate-limited, return genuine cached/persisted track
-    if (now < cpRetryUntil && now < rpRetryUntil) {
-      const fallback =
-        lastRecentlyPlayed || lastKnownTrack || (await readLastPersistedTrack()) || EMPTY_TRACK;
-      return Response.json(fallback, { headers: NO_CACHE_HEADERS });
-    }
-
-    const token = await getAccessToken(clientId, clientSecret, refreshToken);
-    const headers = { Authorization: `Bearer ${token}` };
-
-    // Track whether player was active on previous check so stop/pause triggers immediate history refresh
-    const wasPlaying = Boolean(lastKnownTrack?.playing);
-
-    // 4. Query currently-playing (handles both playing & paused tracks/episodes)
-    if (now >= cpRetryUntil) {
-      const playingRes = await spotifyFetch(
-        "https://api.spotify.com/v1/me/player/currently-playing?additional_types=track,episode",
-        { headers }
       );
-
-      if (playingRes.status === 429) {
-        const retryHeader = playingRes.headers.get("retry-after");
-        const parsed = retryHeader ? parseInt(retryHeader, 10) : 60;
-        const retrySec = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 300) : 60;
-        cpRetryUntil = now + retrySec * 1000;
-      } else if (playingRes.status === 200) {
-        const data = await playingRes.json().catch(() => null);
-        if (data && data.item) {
-          const isPlaying = Boolean(data.is_playing);
-          const mapped = mapTrack(data.item, isPlaying, data.progress_ms);
-          if (mapped && mapped.title) {
-            lastKnownTrack = mapped;
-            lastKnownTrackAt = now;
-            cached = { at: now, body: mapped };
-            void persistTrack(mapped, isPlaying ? 8 : 15);
-            return Response.json(mapped, { headers: NO_CACHE_HEADERS });
-          }
-        }
-      }
     }
 
-    if (lastKnownTrack) lastKnownTrack = { ...lastKnownTrack, playing: false };
-
-    // 5. Player idle -> only poll /recently-played at most once every 90s across instances
-    // (unless playback just stopped) so Spotify's /recently-played quota is never exhausted.
-    let sharedRpAt = lastRecentlyPlayedCheckedAt;
-    if (!wasPlaying && redis && now - sharedRpAt >= 90_000) {
-      try {
-        const storedAt = await redis.get<number>(REDIS_RP_AT_KEY);
-        if (typeof storedAt === "number") sharedRpAt = Math.max(sharedRpAt, storedAt);
-      } catch {}
-    }
-
-    if ((wasPlaying || now - sharedRpAt >= 90_000) && now >= rpRetryUntil) {
-      lastRecentlyPlayedCheckedAt = now;
-      if (redis) {
-        void redis.set(REDIS_RP_AT_KEY, now, { ex: 120 }).catch(() => {});
-      }
-      try {
-        const recentRes = await spotifyFetch(
-          "https://api.spotify.com/v1/me/player/recently-played?limit=5",
-          { headers }
-        );
-
-        if (recentRes.ok) {
-          const recentData = await recentRes.json().catch(() => null);
-          const items = recentData?.items;
-          if (Array.isArray(items) && items.length > 0) {
-            for (const entry of items) {
-              const mapped = mapTrack(entry, false);
-              if (mapped && mapped.title) {
-                const playedAtMs = entry?.played_at ? Date.parse(entry.played_at) : 0;
-                if (
-                  lastKnownTrack &&
-                  lastKnownTrack.title &&
-                  now - lastKnownTrackAt < 10 * 60_000 &&
-                  playedAtMs > 0 &&
-                  lastKnownTrackAt > playedAtMs + 5000
-                ) {
-                  const recentFromActive: TrackResponse = {
-                    ...lastKnownTrack,
-                    playing: false,
-                    progressMs: null,
-                  };
-                  cached = { at: now, body: recentFromActive };
-                  void persistTrack(recentFromActive, 15);
-                  return Response.json(recentFromActive, { headers: NO_CACHE_HEADERS });
-                }
-
-                lastRecentlyPlayed = { ...mapped, playing: false, progressMs: null };
-                cached = { at: now, body: lastRecentlyPlayed };
-                void persistTrack(lastRecentlyPlayed, 15);
-                return Response.json(lastRecentlyPlayed, { headers: NO_CACHE_HEADERS });
-              }
-            }
-          }
-        } else if (recentRes.status === 429) {
-          const retryHeader = recentRes.headers.get("retry-after");
-          const parsed = retryHeader ? parseInt(retryHeader, 10) : 120;
-          const retrySec = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 300) : 120;
-          rpRetryUntil = now + retrySec * 1000;
-        }
-      } catch (err) {
-        console.error("Spotify recently-played fetch error:", err);
-      }
-    }
-
-    // 6. Fallback to in-memory or Redis-persisted real track (never a hardcoded fake song)
-    if (lastRecentlyPlayed) {
-      cached = { at: now, body: lastRecentlyPlayed };
-      return Response.json(lastRecentlyPlayed, { headers: NO_CACHE_HEADERS });
-    }
-
-    if (lastKnownTrack && lastKnownTrack.title) {
-      const idlePayload: TrackResponse = {
-        ...lastKnownTrack,
-        playing: false,
-        progressMs: null,
-      };
-      cached = { at: now, body: idlePayload };
-      return Response.json(idlePayload, { headers: NO_CACHE_HEADERS });
-    }
-
-    const persisted = await readLastPersistedTrack();
-    if (persisted) {
-      lastRecentlyPlayed = persisted;
-      cached = { at: now, body: persisted };
-      return Response.json(persisted, { headers: NO_CACHE_HEADERS });
-    }
-
-    return Response.json(EMPTY_TRACK, { headers: NO_CACHE_HEADERS });
+    const body = await inflightRefresh;
+    return Response.json(body, { headers: NO_CACHE_HEADERS });
   } catch (err) {
     console.error("Spotify API route error:", err);
     const fallback =
