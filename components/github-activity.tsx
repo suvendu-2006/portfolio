@@ -24,8 +24,24 @@ const LEVEL_BG = [
 ];
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const CELL = 11;
+const CELL = 15;
 const GAP = 3;
+
+function cellCountLabel(count: number) {
+  if (count <= 0) return null;
+  return count > 99 ? "99+" : String(count);
+}
+
+function cellTextClass(level: number, count: number) {
+  const tone = level >= 3 ? "text-[#081814]" : "text-ink";
+  const size =
+    count > 99
+      ? "text-[7px] tracking-[-0.06em]"
+      : count >= 10
+        ? "text-[8px] tracking-[-0.04em]"
+        : "text-[9px]";
+  return `${tone} ${size}`;
+}
 
 function formatDayDate(dateStr: string) {
   try {
@@ -286,7 +302,7 @@ export function GithubActivity() {
                 <div
                   ref={gridWrapperRef}
                   onMouseLeave={() => setTooltip(null)}
-                  style={{ width: columns * (CELL + GAP) }}
+                  style={{ width: columns * (CELL + GAP) - GAP }}
                   className="relative select-none"
                 >
                   {/* month labels */}
@@ -341,6 +357,8 @@ export function GithubActivity() {
                           }).format(new Date());
                           const isToday = day.date === todayStr;
 
+                          const label = data ? cellCountLabel(day.count) : null;
+
                           return (
                             <span
                               key={key}
@@ -350,15 +368,24 @@ export function GithubActivity() {
                               <span
                                 onMouseEnter={(e) => showTooltip(day, e.currentTarget)}
                                 onTouchStart={(e) => showTooltip(day, e.currentTarget)}
-                                className={`block rounded-[3px] transition-all duration-150 cursor-pointer ${
+                                className={`relative flex items-center justify-center rounded-[3px] transition-all duration-150 cursor-pointer ${
                                   data ? LEVEL_BG[Math.min(day.level, 4)] : "bg-line/40"
                                 } ${
                                   isToday
                                     ? "ring-1 ring-accent ring-offset-1 ring-offset-panel shadow-[0_0_8px_rgba(var(--accent-rgb),0.5)]"
                                     : ""
-                                } hover:scale-125 hover:ring-2 hover:ring-accent hover:z-20`}
+                                } hover:z-20 hover:scale-125 hover:ring-2 hover:ring-accent`}
                                 style={{ width: CELL, height: CELL }}
-                              />
+                              >
+                                {label !== null && (
+                                  <span
+                                    aria-hidden="true"
+                                    className={`font-body font-bold leading-none tabular-nums ${cellTextClass(day.level, day.count)}`}
+                                  >
+                                    {label}
+                                  </span>
+                                )}
+                              </span>
                             </span>
                           );
                         })
