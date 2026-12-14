@@ -573,6 +573,9 @@ html {
 html[data-intro="pending"] {
   overflow: hidden;
 }
+html[data-intro="pending"] .comets i {
+  animation: none !important;
+}
 html[data-intro="pending"] .terminal-hint {
   opacity: 0 !important;
   pointer-events: none !important;

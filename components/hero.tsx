@@ -66,7 +66,11 @@ export function Hero() {
       const act = activeVideo();
       const inact = inactiveVideo();
       if (inact && !inact.paused) inact.pause();
-      if (document.visibilityState === "visible" && isHeroOnScreen()) {
+      if (
+        document.visibilityState === "visible" &&
+        document.documentElement.dataset.intro !== "pending" &&
+        isHeroOnScreen()
+      ) {
         playEl(act);
       }
     };
@@ -234,7 +238,7 @@ export function Hero() {
             controls={false}
             disablePictureInPicture
             disableRemotePlayback
-            preload="auto"
+            preload="metadata"
             tabIndex={-1}
             aria-hidden="true"
             src="/videos/aurora.mp4"
@@ -256,7 +260,7 @@ export function Hero() {
               controls={false}
               disablePictureInPicture
               disableRemotePlayback
-              preload="auto"
+              preload="metadata"
               tabIndex={-1}
               aria-hidden="true"
               src="/videos/sky-day.mp4"

@@ -59,28 +59,27 @@ Instead of bitmap skeletonization (which introduces Y-pinch funnels and inconsis
 
 ```ts
 const T = {
-  dotIn: 220,     // white pen dot fades in smoothly at stage center
-  rise: 380,      // dot glides smoothly onto the first letter start
-  speed: 620,     // fluid cursive velocity (pen units / sec, modulated softly by curvature)
+  dotIn: 240,     // white pen dot breathes in at center
+  rise: 460,      // C1 velocity-matched glide into first stroke start
+  speed: 455,     // lush Apple-pace continuous cursive velocity (~12px/frame at 60Hz on big monitors)
   hopMin: 180,    // shortest pen-lift hop duration (e.g. up to "t" crossbar)
-  hopMax: 290,    // longest pen-lift hop duration
-  hopSpeed: 880,  // pen-lift hop velocity
-  hold1: 300,     // pause after "hello" completes
-  clear1: 240,    // smooth fade to pure black before page 2
-  swap: 130,      // pure black beat before "namaste"
-  hold2: 400,     // pause after "namaste" completes
-  dotOut: 190,    // dot fades out cleanly before stage dissolve
-  fade: 520,      // stage crossfade into hero
-  failsafe: 18000 // safety cutoff so slower devices never truncate
+  hopMax: 270,    // longest pen-lift hop duration
+  hopSpeed: 840,  // pen-lift hop velocity
+  hold1: 320,     // pause after "hello" completes
+  clear1: 280,    // smooth fade to pure black before page 2
+  swap: 120,      // pure black beat before "namaste"
+  hold2: 380,     // pause after "namaste" completes
+  dotOut: 240,    // dot fades out smoothly before stage dissolve
+  fade: 720,      // silky stage crossfade into hero on large screens
+  failsafe: 20000 // safety cutoff so slower devices never truncate
 };
 ```
 
 ### 4.2 Runtime architecture
 
-- **Retina HiDPI `<canvas>` (`alpha: false`, `dpr <= 3`):** Displays at `w = min(86vw, 780px)`, aspect ratio from shared `viewBox` (`VB_W = maxW + PAD*2 = 644`, `VB_H = maxBase + maxBelow + PAD*2 = 189.7` with `PAD = 24`), resizing cleanly on window resize.
-- **Pre-baked Curvature Kinematics (`compileWord`):** Samples each cubic (`16` sub-steps), computes local turning angle across `±3` neighbors, applies smooth curvature slowdown (`Two-Thirds Power Law`, `1.0x` on flowing curves → `~3.4x` slow time weight at crisp 180° turnaround peaks), smooths weights with 4 Gaussian passes, and normalizes into `cumTime` for `O(log M)` lookup.
-- **Exact De Casteljau Split (`splitCubicHead`):** Strokes completed segments with native `ctx.bezierCurveTo`, subdivides ONLY the single active tip segment at floating-point parameter `segT`, and renders the white pen dot at `evalCubic(..., segT)` in the same atomic draw pass — guaranteeing zero drift, zero SVG `stroke-dashoffset` jitter, and native 60/120fps rendering.
-- **2-frame mount settle + clamped `dt` (`Math.min(24, dt)`):** Prevents Next.js mount/hydration or video buffering frames from causing initial stutters or mid-stroke jumps.
+- **Retina HiDPI `<canvas>` (`alpha: false`, `1.5 <= dpr <= 2`):** Displays responsively up to `1020px` (`min(84vw, 32vh aspect-scaled, 1020px)`), caching completed motions into an offscreen bitmap (`doneCanvas`), completed segments into `Path2D` prefixes, and the feathered halo radial gradient into a vector `CanvasGradient` (`cachedHaloGrad`) for zero shimmer on any monitor DPI.
+- **Single Uninterrupted `rAF` Timeline + `C¹` Approach + Arc-Length Cusp Cushioning:** Runs a single wall-phase-locked `requestAnimationFrame` timeline (`dotIn → rise → stroke → hop → bar → hold → dissolve`) with off-frame Skia shader warm-up, `48` samples per cubic, seamless `b.segT * f` segment transitions, constant `1.0x` silky loop velocity paired with arc-length-invariant (`ARC_R = 14`, `SMOOTH_R = 22`) deceleration strictly on `>105°` hairpin cusps (`maxDeltaV ~ 1.0`), and a `C¹` tangent-matched launch into `"h"` and `"n"`.
+- **Zero Cold-Load Contention:** Defers Hero `<video>` playback (`preload="metadata"` + `data-intro !== "pending"`) and pauses background `.comets` CSS animations while the black preloader curtain is active, guaranteeing smooth frame #1 timing even on cold loads.
 
 ### 4.3 Gate, Skip & Scroll Contract
 

@@ -16,19 +16,19 @@ const VB_H = +(MAX_BASE + MAX_BELOW + PAD * 2).toFixed(1);
 const CENTER = { x: VB_W / 2, y: VB_H / 2 };
 
 const T = {
-  dotIn: 220, // white pen dot fades in smoothly at stage center
-  rise: 380, // dot glides smoothly onto the first letter start
-  speed: 620, // fluid cursive velocity (pen units / sec, modulated gently by curvature)
+  dotIn: 240, // white pen dot breathes in at center
+  rise: 460, // C1 velocity-matched glide into first stroke start
+  speed: 455, // lush Apple-pace continuous velocity (smooth 60/120Hz arc density on big screens)
   hopMin: 180, // shortest pen-lift hop duration (e.g. up to "t" crossbar)
-  hopMax: 290, // longest pen-lift hop duration
-  hopSpeed: 880, // pen-lift hop velocity
-  hold1: 300, // pause after "hello" completes
-  clear1: 240, // smooth fade to pure black before page 2
-  swap: 130, // pure black beat before "namaste"
-  hold2: 400, // pause after "namaste" completes
-  dotOut: 190, // dot fades out cleanly before stage dissolve
-  fade: 520, // stage crossfade into hero
-  failsafe: 18000, // safety cutoff with ample headroom so throttled devices never truncate
+  hopMax: 270, // longest pen-lift hop duration
+  hopSpeed: 840, // pen-lift hop velocity
+  hold1: 320, // pause after "hello" completes
+  clear1: 280, // smooth fade to pure black before page 2
+  swap: 120, // pure black beat before "namaste"
+  hold2: 380, // pause after "namaste" completes
+  dotOut: 240, // dot fades out smoothly before stage dissolve
+  fade: 720, // silky stage crossfade into hero on large screens
+  failsafe: 20000, // safety cutoff with ample headroom
 };
 
 const SPECTRUM_STOPS = [
@@ -85,6 +85,9 @@ interface CompiledMotion {
   durMs: number;
   startX: number;
   startY: number;
+  startTx: number;
+  startTy: number;
+  startSpeed: number;
   endX: number;
   endY: number;
 }
@@ -159,7 +162,7 @@ function compileWord(word: PenWord): CompiledWord {
 
     for (let si = 0; si < segs.length; si++) {
       const seg = segs[si];
-      const steps = 16;
+      const steps = 48;
       for (let s = si === 0 ? 0 : 1; s <= steps; s++) {
         const segT = s / steps;
         const local = evalCubic(seg, segT);
@@ -172,13 +175,22 @@ function compileWord(word: PenWord): CompiledWord {
       }
     }
 
-    // Apply natural human pen curvature velocity modulation (Two-Thirds Power Law)
+    // Arc-length invariant curvature/cusp detection + triangle filter so frame velocity
+    // changes smoothly across ~3 frames (~1.0 unit max delta-v) instead of 1-frame slams.
     const M = raw.length;
+    const arc = new Float64Array(M);
+    for (let i = 1; i < M; i++) arc[i] = arc[i - 1] + raw[i].ds;
+
     const rawWeights = new Float64Array(M);
+    const ARC_R = 14;
+    let loIdx = 0;
+    let hiIdx = 0;
     for (let i = 0; i < M; i++) {
-      const a = raw[Math.max(0, i - 3)];
+      while (loIdx < i && arc[i] - arc[loIdx + 1] >= ARC_R) loIdx++;
+      while (hiIdx < M - 1 && arc[hiIdx] - arc[i] < ARC_R) hiIdx++;
+      const a = raw[loIdx];
       const b = raw[i];
-      const c = raw[Math.min(M - 1, i + 3)];
+      const c = raw[hiIdx];
       const d1x = b.x - a.x;
       const d1y = b.y - a.y;
       const d2x = c.x - b.x;
@@ -186,26 +198,31 @@ function compileWord(word: PenWord): CompiledWord {
       const l1 = Math.hypot(d1x, d1y);
       const l2 = Math.hypot(d2x, d2y);
       let slow = 1;
-      if (l1 > 0.2 && l2 > 0.2) {
+      if (l1 > 1 && l2 > 1) {
         const dot = Math.max(-1, Math.min(1, (d1x * d2x + d1y * d2y) / (l1 * l2)));
-        const turn = (1 - dot) * 0.5;
-        slow = 1 + 2.4 * Math.pow(turn, 1.35);
+        const sharp = Math.max(0, -dot - 0.25) / 0.75;
+        slow = 1 + 1.2 * Math.pow(sharp, 1.4);
       }
-      const p = i / Math.max(1, M - 1);
-      if (p < 0.05) slow *= 1.3 - 0.3 * (p / 0.05);
-      if (p > 0.9) slow *= 1 + 0.8 * Math.pow((p - 0.9) / 0.1, 2);
+      const remArc = totalLen - arc[i];
+      if (remArc < 45) slow += 1.6 * Math.pow((45 - remArc) / 45, 2);
       rawWeights[i] = slow;
     }
 
-    let weights = rawWeights;
-    for (let pass = 0; pass < 4; pass++) {
-      const next = new Float64Array(M);
-      next[0] = weights[0];
-      next[M - 1] = weights[M - 1];
-      for (let i = 1; i < M - 1; i++) {
-        next[i] = 0.25 * weights[i - 1] + 0.5 * weights[i] + 0.25 * weights[i + 1];
+    const SMOOTH_R = 22;
+    const weights = new Float64Array(M);
+    let wL = 0;
+    let wR = 0;
+    for (let i = 0; i < M; i++) {
+      while (wL < i && arc[i] - arc[wL] > SMOOTH_R) wL++;
+      while (wR + 1 < M && arc[wR + 1] - arc[i] <= SMOOTH_R) wR++;
+      let num = 0;
+      let den = 0;
+      for (let j = wL; j <= wR; j++) {
+        const k = (1 - Math.abs(arc[j] - arc[i]) / SMOOTH_R) * Math.max(0.05, raw[j].ds);
+        num += rawWeights[j] * k;
+        den += k;
       }
-      weights = next;
+      weights[i] = den > 0 ? num / den : rawWeights[i];
     }
 
     const cumT = new Float64Array(M);
@@ -221,15 +238,25 @@ function compileWord(word: PenWord): CompiledWord {
       y: r.y,
     }));
 
-    const effectiveLen = totalLen * 0.68 + maxT * 0.32;
+    const effectiveLen = totalLen * 0.78 + maxT * 0.22;
     const durMs = Math.max(250, (effectiveLen / T.speed) * 1000);
+    const startSpeed = maxT / (durMs * Math.max(0.5, weights[0] || 1));
+
+    const startPt = samples[0] ?? { x: CENTER.x, y: CENTER.y };
+    const aheadPt = samples[Math.min(8, M - 1)] ?? startPt;
+    const txRaw = aheadPt.x - startPt.x;
+    const tyRaw = aheadPt.y - startPt.y;
+    const tMag = Math.hypot(txRaw, tyRaw) || 1;
 
     return {
       segs,
       samples,
       durMs,
-      startX: samples[0]?.x ?? CENTER.x,
-      startY: samples[0]?.y ?? CENTER.y,
+      startX: startPt.x,
+      startY: startPt.y,
+      startTx: txRaw / tMag,
+      startTy: tyRaw / tMag,
+      startSpeed,
       endX: samples[M - 1]?.x ?? CENTER.x,
       endY: samples[M - 1]?.y ?? CENTER.y,
     };
@@ -252,16 +279,10 @@ function queryMotion(motion: CompiledMotion, p: number): MotionSample {
   const a = samples[lo];
   const b = samples[hi];
   const f = (p - a.time) / Math.max(1e-6, b.time - a.time);
-  const segT =
-    a.segIdx === b.segIdx
-      ? a.segT + (b.segT - a.segT) * f
-      : f < 0.5
-        ? a.segT + (1 - a.segT) * (f * 2)
-        : b.segT * ((f - 0.5) * 2);
-  const segIdx = a.segIdx === b.segIdx ? a.segIdx : f < 0.5 ? a.segIdx : b.segIdx;
-  const ptLocal = evalCubic(motion.segs[segIdx], segT);
-  // Keep x,y exact relative to compiled word offset computed at query site
-  void ptLocal;
+  // Segment seam continuity: segIdx=k-1 at t=1 is geometrically identical to segIdx=k at t=0,
+  // so advancing continuously along b.segIdx from 0 -> b.segT eliminates seam freeze/jumps.
+  const segIdx = b.segIdx;
+  const segT = a.segIdx === b.segIdx ? a.segT + (b.segT - a.segT) * f : b.segT * f;
   return {
     time: p,
     segIdx,
@@ -307,7 +328,6 @@ export function Preloader() {
     let fadeTimer = 0;
     let failsafeTimer = 0;
     let postSkipCleanupTimer = 0;
-    const waitTimers = new Set<number>();
 
     const onScrollKeyGuard = (e: KeyboardEvent) => {
       if (isScrollKeyEvent(e)) {
@@ -337,8 +357,6 @@ export function Preloader() {
       cancelled = true;
       if (activeRaf) cancelAnimationFrame(activeRaf);
       window.clearTimeout(failsafeTimer);
-      waitTimers.forEach((id) => window.clearTimeout(id));
-      waitTimers.clear();
       cleanupSkip();
       stopPinning();
       html.dataset.intro = "done";
@@ -362,7 +380,7 @@ export function Preloader() {
         postSkipCleanupTimer = window.setTimeout(() => {
           snapTop();
           removeScrollGuardListeners();
-        }, 200);
+        }, 450);
         return;
       }
       finish();
@@ -397,15 +415,25 @@ export function Preloader() {
     }
 
     let scale = 1;
+    let cachedHaloGrad: CanvasGradient | null = null;
+    let cachedHaloCoreR = 0;
+
+    let doneCanvas: HTMLCanvasElement | null = null;
+    let doneWordRef: CompiledWord | null = null;
+    let doneCount = -1;
+    let doneScale = 0;
+
     const syncCanvasSize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 3);
-      const cssW = Math.min(window.innerWidth * 0.86, 780);
+      const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2);
+      const maxByH = (window.innerHeight * 0.32 * VB_W) / VB_H;
+      const cssW = Math.round(Math.min(window.innerWidth * 0.84, maxByH, 1020));
       const cssH = (cssW * VB_H) / VB_W;
       canvas.style.width = `${cssW}px`;
       canvas.style.height = `${cssH}px`;
       canvas.width = Math.round(cssW * dpr);
       canvas.height = Math.round(cssH * dpr);
       scale = (cssW * dpr) / VB_W;
+      doneWordRef = null;
     };
     syncCanvasSize();
     window.addEventListener("resize", syncCanvasSize);
@@ -416,18 +444,27 @@ export function Preloader() {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     };
 
-    const drawDot = (x: number, y: number, alpha: number, coreR: number) => {
-      if (alpha <= 0.01) return;
+    const drawDot = (x: number, y: number, alpha: number, coreR: number, dotScale = 1) => {
+      if (alpha <= 0.01 || dotScale <= 0.05) return;
+      const haloR = coreR * 1.55;
+      if (!cachedHaloGrad || cachedHaloCoreR !== coreR) {
+        const g = ctx.createRadialGradient(0, 0, coreR * 0.7, 0, 0, haloR);
+        g.addColorStop(0, "rgba(255,255,255,0.28)");
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        cachedHaloGrad = g;
+        cachedHaloCoreR = coreR;
+      }
+      const dotS = scale * dotScale;
       ctx.save();
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.setTransform(dotS, 0, 0, dotS, x * scale, y * scale);
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillStyle = cachedHaloGrad;
       ctx.beginPath();
-      ctx.arc(x, y, coreR * 1.48, 0, Math.PI * 2);
+      ctx.arc(0, 0, haloR, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.arc(x, y, coreR, 0, Math.PI * 2);
+      ctx.arc(0, 0, coreR, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     };
@@ -438,7 +475,54 @@ export function Preloader() {
       return g;
     };
 
-    /** Stroke completed motions (0..activeIdx-1) plus partial De Casteljau head on activeIdx. */
+    const supportsPath2D = typeof Path2D !== "undefined";
+    let cachedWordRef: CompiledWord | null = null;
+    let cachedActiveIdx = -1;
+    let cachedSegIdx = -1;
+    let cachedDonePaths: Path2D[] = [];
+    let cachedPrefixPath: Path2D | null = null;
+
+    const ensureDoneBitmap = (word: CompiledWord, grad: CanvasGradient, activeIdx: number) => {
+      if (activeIdx <= 0) return null;
+      if (doneCanvas && doneWordRef === word && doneCount === activeIdx && doneScale === scale) {
+        return doneCanvas;
+      }
+      if (!doneCanvas) doneCanvas = document.createElement("canvas");
+      if (doneCanvas.width !== canvas.width || doneCanvas.height !== canvas.height) {
+        doneCanvas.width = canvas.width;
+        doneCanvas.height = canvas.height;
+      }
+      const dctx = doneCanvas.getContext("2d");
+      if (!dctx) return null;
+      dctx.setTransform(1, 0, 0, 1, 0, 0);
+      dctx.clearRect(0, 0, doneCanvas.width, doneCanvas.height);
+      dctx.setTransform(scale, 0, 0, scale, word.ox * scale, word.oy * scale);
+      dctx.strokeStyle = grad;
+      dctx.lineWidth = word.strokeW;
+      dctx.lineCap = "round";
+      dctx.lineJoin = "round";
+      for (let mi = 0; mi < activeIdx && mi < word.motions.length; mi++) {
+        if (supportsPath2D && cachedDonePaths[mi]) {
+          dctx.stroke(cachedDonePaths[mi]);
+        } else {
+          const segs = word.motions[mi].segs;
+          if (!segs.length) continue;
+          dctx.beginPath();
+          dctx.moveTo(segs[0][0].x, segs[0][0].y);
+          for (let si = 0; si < segs.length; si++) {
+            const s = segs[si];
+            dctx.bezierCurveTo(s[1].x, s[1].y, s[2].x, s[2].y, s[3].x, s[3].y);
+          }
+          dctx.stroke();
+        }
+      }
+      doneWordRef = word;
+      doneCount = activeIdx;
+      doneScale = scale;
+      return doneCanvas;
+    };
+
+    /** Stroke completed motions via offscreen bitmap + active De Casteljau head via Path2D prefix. */
     const drawWord = (
       word: CompiledWord,
       grad: CanvasGradient,
@@ -448,6 +532,38 @@ export function Preloader() {
     ) => {
       clearCanvas();
       if (wordAlpha <= 0.01) return;
+
+      if (supportsPath2D && cachedWordRef !== word) {
+        cachedWordRef = word;
+        cachedActiveIdx = -1;
+        cachedSegIdx = -1;
+        cachedPrefixPath = null;
+        cachedDonePaths = word.motions.map((m) => {
+          const p = new Path2D();
+          if (m.segs.length) {
+            p.moveTo(m.segs[0][0].x, m.segs[0][0].y);
+            for (let si = 0; si < m.segs.length; si++) {
+              const s = m.segs[si];
+              p.bezierCurveTo(s[1].x, s[1].y, s[2].x, s[2].y, s[3].x, s[3].y);
+            }
+          }
+          return p;
+        });
+      }
+
+      if (activeIdx > 0) {
+        const baked = ensureDoneBitmap(word, grad, activeIdx);
+        if (baked) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = wordAlpha;
+          ctx.drawImage(baked, 0, 0);
+          ctx.restore();
+        }
+      }
+
+      if (!sample || activeIdx >= word.motions.length) return;
+
       ctx.save();
       ctx.setTransform(scale, 0, 0, scale, word.ox * scale, word.oy * scale);
       ctx.globalAlpha = wordAlpha;
@@ -456,23 +572,27 @@ export function Preloader() {
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
-      // Draw already-finished motions in full
-      for (let mi = 0; mi < activeIdx && mi < word.motions.length; mi++) {
-        const segs = word.motions[mi].segs;
-        if (!segs.length) continue;
-        ctx.beginPath();
-        ctx.moveTo(segs[0][0].x, segs[0][0].y);
-        for (let si = 0; si < segs.length; si++) {
-          const s = segs[si];
-          ctx.bezierCurveTo(s[1].x, s[1].y, s[2].x, s[2].y, s[3].x, s[3].y);
-        }
-        ctx.stroke();
-      }
-
-      // Draw current partial motion up to exact De Casteljau split (sub-pixel smooth!)
-      if (sample && activeIdx < word.motions.length) {
-        const segs = word.motions[activeIdx].segs;
-        if (segs.length) {
+      const segs = word.motions[activeIdx].segs;
+      if (segs.length) {
+        if (supportsPath2D) {
+          if (cachedActiveIdx !== activeIdx || cachedSegIdx !== sample.segIdx || !cachedPrefixPath) {
+            cachedActiveIdx = activeIdx;
+            cachedSegIdx = sample.segIdx;
+            const prefix = new Path2D();
+            prefix.moveTo(segs[0][0].x, segs[0][0].y);
+            for (let si = 0; si < sample.segIdx && si < segs.length; si++) {
+              const s = segs[si];
+              prefix.bezierCurveTo(s[1].x, s[1].y, s[2].x, s[2].y, s[3].x, s[3].y);
+            }
+            cachedPrefixPath = prefix;
+          }
+          const framePath = new Path2D(cachedPrefixPath);
+          if (sample.segIdx < segs.length && sample.segT > 0) {
+            const head = splitCubicHead(segs[sample.segIdx], sample.segT);
+            framePath.bezierCurveTo(head[1].x, head[1].y, head[2].x, head[2].y, head[3].x, head[3].y);
+          }
+          ctx.stroke(framePath);
+        } else {
           ctx.beginPath();
           ctx.moveTo(segs[0][0].x, segs[0][0].y);
           for (let si = 0; si < sample.segIdx && si < segs.length; si++) {
@@ -489,170 +609,201 @@ export function Preloader() {
       ctx.restore();
     };
 
-    const rafLoop = (
-      durMs: number,
-      onFrame: (p: number, elapsed: number) => void
-    ): Promise<boolean> =>
-      new Promise((resolve) => {
-        if (cancelled) return resolve(false);
-        const dur = Math.max(1, durMs);
-        let prevNow = 0;
-        let elapsed = 0;
-        const tick = (now: number) => {
-          if (cancelled) return resolve(false);
-          if (prevNow === 0) {
-            prevNow = now;
-            onFrame(0, 0);
-            activeRaf = requestAnimationFrame(tick);
-            return;
-          }
-          const dt = Math.min(24, Math.max(0, now - prevNow));
-          prevNow = now;
-          elapsed = Math.min(dur, elapsed + dt);
-          const p = elapsed / dur;
-          onFrame(p, elapsed);
-          if (p < 1) {
-            activeRaf = requestAnimationFrame(tick);
-          } else {
-            activeRaf = 0;
-            resolve(true);
-          }
-        };
-        activeRaf = requestAnimationFrame(tick);
-      });
-
-    const wait = (ms: number): Promise<boolean> =>
-      new Promise((resolve) => {
-        if (cancelled) return resolve(false);
-        const id = window.setTimeout(() => {
-          waitTimers.delete(id);
-          resolve(!cancelled);
-        }, ms);
-        waitTimers.add(id);
-      });
-
-    const playWord = async (word: CompiledWord) => {
-      const grad = makeGradient(word.w);
-      const dotR = word.strokeW * 0.5 + 0.15;
-      const first = word.motions[0];
-      const topArchY = Math.min(CENTER.y, first.startY) - 22;
-      const c1 = { x: CENTER.x + (first.startX - CENTER.x) * 0.36, y: topArchY };
-      const c2 = {
-        x: first.startX + (CENTER.x - first.startX) * 0.2,
-        y: Math.min(CENTER.y, first.startY) - 9,
-      };
-
-      // 1. White pen dot fades in at center
-      if (
-        !(await rafLoop(T.dotIn, (p) => {
-          clearCanvas();
-          drawDot(CENTER.x, CENTER.y, easeOutCubic(p), dotR);
-        }))
-      ) {
-        return null;
-      }
-
-      // 2. Unified glide + first continuous cursive stroke
-      const ok0 = await rafLoop(T.rise + first.durMs, (_p, elapsed) => {
-        if (elapsed < T.rise) {
-          const k = easeInOutCubic(Math.min(1, elapsed / T.rise));
-          const m = 1 - k;
-          const x =
-            m * m * m * CENTER.x +
-            3 * m * m * k * c1.x +
-            3 * m * k * k * c2.x +
-            k * k * k * first.startX;
-          const y =
-            m * m * m * CENTER.y +
-            3 * m * m * k * c1.y +
-            3 * m * k * k * c2.y +
-            k * k * k * first.startY;
-          clearCanvas();
-          drawDot(x, y, 1, dotR);
-        } else {
-          const wp = Math.min(1, (elapsed - T.rise) / first.durMs);
-          const s = queryMotion(first, wp);
-          const tipLocal = evalCubic(first.segs[s.segIdx], s.segT);
-          const tipX = tipLocal.x + word.ox;
-          const tipY = tipLocal.y + word.oy;
-          drawWord(word, grad, 0, s, 1);
-          drawDot(tipX, tipY, 1, dotR);
-        }
-      });
-      if (!ok0) return null;
-
-      let lastX = first.endX;
-      let lastY = first.endY;
-
-      // 3. Subsequent lifted strokes (e.g. crossing "t" last in Namaste)
-      for (let i = 1; i < word.motions.length; i++) {
-        const m = word.motions[i];
-        const hopDist = Math.hypot(m.startX - lastX, m.startY - lastY);
-        const hopDur = Math.min(T.hopMax, Math.max(T.hopMin, (hopDist / T.hopSpeed) * 1000));
-
-        const hopOk = await rafLoop(hopDur, (p) => {
-          const k = easeInOutSine(p);
-          const arcY = Math.sin(Math.PI * p) * -12;
-          const alpha = 1 - 0.3 * Math.sin(Math.PI * p);
-          drawWord(word, grad, i, null, 1);
-          drawDot(
-            lastX + (m.startX - lastX) * k,
-            lastY + (m.startY - lastY) * k + arcY,
-            alpha,
-            dotR
-          );
-        });
-        if (!hopOk) return null;
-
-        const okSt = await rafLoop(m.durMs, (p) => {
-          const s = queryMotion(m, easeInOutSine(p));
-          const tipLocal = evalCubic(m.segs[s.segIdx], s.segT);
-          drawWord(word, grad, i, s, 1);
-          drawDot(tipLocal.x + word.ox, tipLocal.y + word.oy, 1, dotR);
-        });
-        if (!okSt) return null;
-
-        lastX = m.endX;
-        lastY = m.endY;
-      }
-
-      return { grad, dotR, endX: lastX, endY: lastY };
-    };
-
     const run = async () => {
       try {
         const hello = compileWord(HELLO_WORD);
         const namaste = compileWord(NAMASTE_WORD);
+        const helloGrad = makeGradient(hello.w);
+        const namasteGrad = makeGradient(namaste.w);
+
+        type Segment = {
+          dur: number;
+          render: (elapsed: number, p: number) => void;
+        };
+
+        const timeline: Segment[] = [];
+        const addWordTimeline = (
+          word: CompiledWord,
+          grad: CanvasGradient,
+          holdMs: number,
+          exitMode: "clear" | "dotOut"
+        ) => {
+          const dotR = word.strokeW * 0.5 + 0.15;
+          const first = word.motions[0];
+          // C1 Hermite glide with bounded control arc so dot stays comfortably centered
+          // above bottom baseline while matching first stroke entry tangent smoothly.
+          const vLen = Math.min(48, (first.startSpeed * T.rise) / 3);
+          const c1 = {
+            x: CENTER.x + (first.startX - CENTER.x) * 0.35,
+            y: Math.min(CENTER.y, first.startY) + 4,
+          };
+          const c2 = {
+            x: first.startX - first.startTx * vLen,
+            y: first.startY - first.startTy * vLen,
+          };
+
+          timeline.push({
+            dur: T.dotIn,
+            render: (_e, p) => {
+              const k = easeOutCubic(p);
+              clearCanvas();
+              drawDot(CENTER.x, CENTER.y, k, dotR, 0.72 + 0.28 * k);
+            },
+          });
+
+          timeline.push({
+            dur: T.rise,
+            render: (_e, k) => {
+              const m = 1 - k;
+              const x =
+                m * m * m * CENTER.x +
+                3 * m * m * k * c1.x +
+                3 * m * k * k * c2.x +
+                k * k * k * first.startX;
+              const y =
+                m * m * m * CENTER.y +
+                3 * m * m * k * c1.y +
+                3 * m * k * k * c2.y +
+                k * k * k * first.startY;
+              clearCanvas();
+              drawDot(x, y, 1, dotR);
+            },
+          });
+
+          timeline.push({
+            dur: first.durMs,
+            render: (_e, p) => {
+              const s = queryMotion(first, p);
+              const tipLocal = evalCubic(first.segs[s.segIdx], s.segT);
+              drawWord(word, grad, 0, s, 1);
+              drawDot(tipLocal.x + word.ox, tipLocal.y + word.oy, 1, dotR);
+            },
+          });
+
+          let lastX = first.endX;
+          let lastY = first.endY;
+          for (let i = 1; i < word.motions.length; i++) {
+            const m = word.motions[i];
+            const prevX = lastX;
+            const prevY = lastY;
+            const hopDist = Math.hypot(m.startX - prevX, m.startY - prevY);
+            const hopDur = Math.min(T.hopMax, Math.max(T.hopMin, (hopDist / T.hopSpeed) * 1000));
+
+            timeline.push({
+              dur: hopDur,
+              render: (_e, p) => {
+                const k = easeInOutSine(p);
+                const arcY = Math.sin(Math.PI * p) * -12;
+                const alpha = 1 - 0.3 * Math.sin(Math.PI * p);
+                drawWord(word, grad, i, null, 1);
+                drawDot(prevX + (m.startX - prevX) * k, prevY + (m.startY - prevY) * k + arcY, alpha, dotR);
+              },
+            });
+
+            timeline.push({
+              dur: m.durMs,
+              render: (_e, p) => {
+                const s = queryMotion(m, easeInOutSine(p));
+                const tipLocal = evalCubic(m.segs[s.segIdx], s.segT);
+                drawWord(word, grad, i, s, 1);
+                drawDot(tipLocal.x + word.ox, tipLocal.y + word.oy, 1, dotR);
+              },
+            });
+
+            lastX = m.endX;
+            lastY = m.endY;
+          }
+
+          const endX = lastX;
+          const endY = lastY;
+
+          timeline.push({
+            dur: holdMs,
+            render: (_e, p) => {
+              const k = easeInOutSine(p);
+              drawWord(word, grad, word.motions.length, null, 1);
+              drawDot(endX, endY, 1, dotR, 1 - 0.1 * k);
+            },
+          });
+
+          if (exitMode === "clear") {
+            timeline.push({
+              dur: T.clear1,
+              render: (_e, p) => {
+                const k = easeInOutSine(p);
+                drawWord(word, grad, word.motions.length, null, 1 - k);
+                drawDot(endX, endY, Math.max(0, 1 - k * 1.35), dotR, 0.9 - 0.25 * k);
+              },
+            });
+            timeline.push({
+              dur: T.swap,
+              render: () => clearCanvas(),
+            });
+          } else {
+            timeline.push({
+              dur: T.dotOut,
+              render: (_e, p) => {
+                const k = easeOutCubic(p);
+                drawWord(word, grad, word.motions.length, null, 1);
+                drawDot(endX, endY, 1 - k, dotR, 0.9 - 0.45 * k);
+              },
+            });
+          }
+        };
+
+        addWordTimeline(hello, helloGrad, T.hold1, "clear");
+        addWordTimeline(namaste, namasteGrad, T.hold2, "dotOut");
+
+        const starts: number[] = [];
+        let totalDur = 0;
+        for (const seg of timeline) {
+          starts.push(totalDur);
+          totalDur += seg.dur;
+        }
 
         clearCanvas();
-        // Settle 2 paint frames so Next.js mount never steals animation frame #1
+        // Warm up gradient/stroke pipeline off-frame + settle 2 paint frames so mount never hitches
+        drawWord(hello, helloGrad, 0, hello.motions[0].samples[0], 0.02);
+        clearCanvas();
         await new Promise<void>((r) =>
           requestAnimationFrame(() => requestAnimationFrame(() => r()))
         );
         if (cancelled) return;
 
-        const helloRes = await playWord(hello);
-        if (!helloRes) return;
-        if (!(await wait(T.hold1))) return;
+        let segIdx = 0;
+        let prevNow = 0;
+        let wallStart = 0;
 
-        const clearOk = await rafLoop(T.clear1, (p) => {
-          const k = easeInOutSine(p);
-          drawWord(hello, helloRes.grad, hello.motions.length, null, 1 - k);
-          drawDot(helloRes.endX, helloRes.endY, Math.max(0, 1 - k * 1.35), helloRes.dotR);
-        });
-        if (!clearOk || cancelled) return;
-        clearCanvas();
-        if (!(await wait(T.swap))) return;
+        const tick = (now: number) => {
+          if (cancelled) return;
+          if (wallStart === 0) {
+            wallStart = now;
+            prevNow = now;
+          } else {
+            const rawDt = now - prevNow;
+            prevNow = now;
+            // Shift clock only on huge pauses (>80ms e.g. tab switch) so normal frame timing stays locked to wall phase
+            if (rawDt > 80) wallStart += rawDt - 16.667;
+          }
+          const timelineElapsed = Math.min(totalDur, Math.max(0, now - wallStart));
 
-        const namRes = await playWord(namaste);
-        if (!namRes) return;
-        if (!(await wait(T.hold2))) return;
+          while (segIdx + 1 < timeline.length && timelineElapsed >= starts[segIdx + 1]) {
+            segIdx++;
+          }
+          const seg = timeline[segIdx];
+          const localElapsed = Math.max(0, timelineElapsed - starts[segIdx]);
+          const p = seg.dur > 0 ? Math.min(1, localElapsed / seg.dur) : 1;
+          seg.render(localElapsed, p);
 
-        await rafLoop(T.dotOut, (p) => {
-          drawWord(namaste, namRes.grad, namaste.motions.length, null, 1);
-          drawDot(namRes.endX, namRes.endY, 1 - easeOutCubic(p), namRes.dotR);
-        });
-        finish();
+          if (timelineElapsed < totalDur) {
+            activeRaf = requestAnimationFrame(tick);
+          } else {
+            activeRaf = 0;
+            finish();
+          }
+        };
+
+        activeRaf = requestAnimationFrame(tick);
       } catch {
         finish();
       }
@@ -667,8 +818,6 @@ export function Preloader() {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(failsafeTimer);
       window.clearTimeout(postSkipCleanupTimer);
-      waitTimers.forEach((id) => window.clearTimeout(id));
-      waitTimers.clear();
       cleanupSkip();
       removeScrollGuardListeners();
       stopPinning();
@@ -680,12 +829,18 @@ export function Preloader() {
   return (
     <div
       aria-hidden="true"
-      style={{ transitionDuration: `${T.fade}ms` }}
+      style={{ transitionDuration: `${T.fade}ms`, willChange: "opacity" }}
       className={`fixed inset-0 z-[120] grid place-items-center bg-black transition-opacity ease-[cubic-bezier(0.22,1,0.36,1)] ${
         leaving ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
     >
-      <canvas ref={canvasRef} className="block" />
+      <canvas
+        ref={canvasRef}
+        style={{ transitionDuration: `${T.fade}ms`, willChange: "transform" }}
+        className={`block transition-transform ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          leaving ? "scale-[1.02]" : "scale-100"
+        }`}
+      />
     </div>
   );
 }
