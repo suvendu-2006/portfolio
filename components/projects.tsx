@@ -11,6 +11,8 @@ import { Reveal } from "@/components/reveal";
 import { Scramble } from "@/components/scramble";
 import { DrawLine } from "@/components/draw-line";
 import { FadeImage } from "@/components/fade-image";
+import { ReceiptLens } from "@/components/receipt-lens";
+import { playLensHover } from "@/lib/sound";
 
 const statusStyle: Record<Project["status"], string> = {
   live: "border-accent/40 text-accent",
@@ -83,7 +85,10 @@ export function Projects() {
             <Reveal key={project.id} delay={i * 0.08}>
               <button
                 type="button"
-                onClick={() => setOpen(project)}
+                onClick={() => {
+                  playLensHover();
+                  setOpen(project);
+                }}
                 onMouseMove={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
                   e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
@@ -211,7 +216,12 @@ function ProjectModal({ project, onClose }: { project: Project | null; onClose: 
             transition={{ type: "spring", stiffness: 280, damping: 28, mass: 0.9 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="group relative aspect-[16/9] w-full overflow-hidden border-b border-line sm:aspect-[21/9]">
+            <ReceiptLens
+              src={project.image.src}
+              alt={project.image.alt}
+              naturalWidth={project.image.width}
+              naturalHeight={project.image.height}
+            >
               <m.div
                 className="absolute inset-0"
                 initial={reduced ? false : { scale: 1.08 }}
@@ -222,16 +232,18 @@ function ProjectModal({ project, onClose }: { project: Project | null; onClose: 
                   src={project.image.src}
                   alt={project.image.alt}
                   fill
+                  priority
                   sizes="(max-width: 768px) 100vw, 768px"
-                  className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  className="object-cover"
                 />
               </m.div>
               {project.live ? (
                 <a
+                  data-lens-ignore
                   href={project.live}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-line bg-bg/90 px-3 py-1 text-xs font-semibold text-ink backdrop-blur shadow-sm transition-colors group-hover:border-accent group-hover:text-accent"
+                  className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-line bg-bg/90 px-3 py-1 text-xs font-semibold text-ink backdrop-blur shadow-sm transition-colors hover:border-accent hover:text-accent"
                   title={`Visit ${project.name}`}
                 >
                   <span>Visit</span>
@@ -240,6 +252,7 @@ function ProjectModal({ project, onClose }: { project: Project | null; onClose: 
               ) : null}
               <button
                 ref={closeRef}
+                data-lens-ignore
                 type="button"
                 onClick={onClose}
                 aria-label="Close case study"
@@ -249,7 +262,7 @@ function ProjectModal({ project, onClose }: { project: Project | null; onClose: 
                   <path d="M6 6l12 12M18 6L6 18" />
                 </svg>
               </button>
-            </div>
+            </ReceiptLens>
 
             <div className="p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-3">

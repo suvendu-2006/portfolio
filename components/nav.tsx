@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, m, useScroll } from "framer-motion";
 import { NavLiquidGlass } from "@/components/nav-liquid-glass";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { SoundToggle } from "@/components/sound-toggle";
 import { SpotifyBrand } from "@/components/spotify-now";
+import { playGlassTick } from "@/lib/sound";
 
 const links = [
   { href: "#projects", label: "Projects" },
@@ -132,6 +134,7 @@ export function Nav() {
     href: string
   ) => {
     e.preventDefault();
+    playGlassTick();
     setMobileMenuOpen(false);
 
     const targetId = href.replace("#", "");
@@ -302,6 +305,14 @@ export function Nav() {
                 ⌘K
               </button>
               <div
+                data-glass-pill="sound"
+                onMouseEnter={() => setHoveredPillKind("sound")}
+                onMouseLeave={() => setHoveredPillKind((k) => (k === "sound" ? null : k))}
+                className="rounded-full"
+              >
+                <SoundToggle glassBacked={webglGlass} />
+              </div>
+              <div
                 data-glass-pill="theme"
                 onMouseEnter={() => setHoveredPillKind("theme")}
                 onMouseLeave={() => setHoveredPillKind((k) => (k === "theme" ? null : k))}
@@ -330,7 +341,7 @@ export function Nav() {
               <span className="text-[10px] text-ink/75">↗</span>
             </a>
             <div data-glass-pill="theme" className="rounded-full">
-              <ThemeToggle glassBacked={webglGlass} />
+              <ThemeToggle glassBacked={webglGlass} id="themeToggleMobile" />
             </div>
             <button
               type="button"
@@ -402,6 +413,9 @@ export function Nav() {
                   </span>
                   <span className="text-xs font-mono text-accent/70">PDF</span>
                 </a>
+                <div className="mt-1 border-t border-line/60 pt-1">
+                  <SoundToggle showLabel />
+                </div>
               </nav>
             </m.div>
           )}

@@ -10,39 +10,118 @@ import { HairLine } from "@/components/hairline";
 import { MaskReveal } from "@/components/mask-reveal";
 import { InkFill } from "@/components/ink-fill";
 import { DrawLine } from "@/components/draw-line";
+import { playConfirm } from "@/lib/sound";
 
-export function LandsatSpeller() {
-  // no default name — the surprise belongs to the visitor, they spell their own
-  const [text, setText] = useState("");
-  const [inputValue, setInputValue] = useState("");
+interface LandsatSpellerProps {
+  initialName?: string;
+  initialVariants?: Record<number, number>;
+  autoScroll?: boolean;
+}
+
+function encodeVariants(offsets: Record<number, number>, len: number): string {
+  const arr: number[] = [];
+  let hasAny = false;
+  for (let i = 0; i < len; i++) {
+    const val = offsets[i] || 0;
+    if (val > 0) hasAny = true;
+    arr.push(val);
+  }
+  return hasAny ? arr.join("-") : "";
+}
+
+function decodeVariants(raw: string | null): Record<number, number> {
+  if (!raw) return {};
+  const out: Record<number, number> = {};
+  raw.split("-").forEach((part, idx) => {
+    const n = parseInt(part, 10);
+    if (Number.isFinite(n) && n >= 0 && n < 100) out[idx] = n;
+  });
+  return out;
+}
+
+export function LandsatSpeller({
+  initialName = "",
+  initialVariants,
+  autoScroll = false,
+}: LandsatSpellerProps = {}) {
+  // no default name on / — the surprise belongs to the visitor, they spell their own
+  const [text, setText] = useState(initialName);
+  const [inputValue, setInputValue] = useState(initialName);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [variantOffsets, setVariantOffsets] = useState<Record<number, number>>({});
+  const [variantOffsets, setVariantOffsets] = useState<Record<number, number>>(
+    initialVariants ?? {}
+  );
   const [isExporting, setIsExporting] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [qrCodeUrl, setQrCodeUrl] = useState<string | null>(null);
   const [isCopied, setIsCopied] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const scrolledRef = useRef(false);
 
-  // Read URL query param on mount if present (e.g. ?name=EARTH)
+  // Read URL query params on mount if present (e.g. ?name=EARTH&v=0-2-1)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const nameParam = params.get("name");
+    const vParam = params.get("v");
+    let shouldScroll = autoScroll || Boolean(nameParam);
+
     if (nameParam) {
       const clean = nameParam.trim().slice(0, 16);
       if (clean) {
         setText(clean);
         setInputValue(clean);
+      } else {
+        shouldScroll = autoScroll;
       }
     }
-  }, []);
+    if (vParam && !initialVariants) {
+      setVariantOffsets(decodeVariants(vParam));
+    }
 
-  // Synchronize input with text
+    if (!shouldScroll || scrolledRef.current) return;
+
+    const scrollToSection = () => {
+      if (scrolledRef.current) return;
+      scrolledRef.current = true;
+      window.setTimeout(() => {
+        const el = document.getElementById("landsat");
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }, 180);
+    };
+
+    const html = document.documentElement;
+    if (html.dataset.intro !== "pending") {
+      scrollToSection();
+      return;
+    }
+    const mo = new MutationObserver(() => {
+      if (html.dataset.intro !== "pending") {
+        mo.disconnect();
+        scrollToSection();
+      }
+    });
+    mo.observe(html, { attributes: true, attributeFilter: ["data-intro"] });
+    return () => mo.disconnect();
+  }, [autoScroll, initialVariants]);
+
+  // Synchronize input with text and keep shareable URL query synced cleanly
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const clean = inputValue.trim().slice(0, 16);
-    setText(clean || "SHUV");
+    const clean = inputValue.trim().slice(0, 16) || "SHUV";
+    setText(clean);
+    setInputValue(clean);
     setSelectedIndex(0);
+    playConfirm();
+    if (typeof window !== "undefined") {
+      const vStr = encodeVariants(variantOffsets, clean.length);
+      const nextUrl = window.location.pathname.startsWith("/name/")
+        ? `/name/${encodeURIComponent(clean)}${vStr ? `?v=${vStr}` : ""}#landsat`
+        : `${window.location.pathname}?name=${encodeURIComponent(clean)}${vStr ? `&v=${vStr}` : ""}#landsat`;
+      window.history.replaceState(null, "", nextUrl);
+    }
   };
 
   const chars = useMemo(() => {
@@ -124,6 +203,15 @@ export function LandsatSpeller() {
       nextOffsets[i] = Math.floor(Math.random() * 10);
     });
     setVariantOffsets(nextOffsets);
+    playConfirm();
+    if (typeof window !== "undefined" && text.trim()) {
+      const clean = text.trim();
+      const vStr = encodeVariants(nextOffsets, clean.length);
+      const nextUrl = window.location.pathname.startsWith("/name/")
+        ? `/name/${encodeURIComponent(clean)}${vStr ? `?v=${vStr}` : ""}#landsat`
+        : `${window.location.pathname}?name=${encodeURIComponent(clean)}${vStr ? `&v=${vStr}` : ""}#landsat`;
+      window.history.replaceState(null, "", nextUrl);
+    }
   };
 
   // Calculate proportional card height based on card count so cards stay grand and fit nicely
@@ -150,9 +238,10 @@ export function LandsatSpeller() {
 
   const getShareUrl = () => {
     if (typeof window === "undefined") return "";
-    const origin = window.location.origin;
-    const pathname = window.location.pathname;
-    return `${origin}${pathname}?name=${encodeURIComponent(text)}#landsat`;
+    const clean = text.trim();
+    if (!clean) return window.location.origin;
+    const vStr = encodeVariants(variantOffsets, clean.length);
+    return `${window.location.origin}/name/${encodeURIComponent(clean)}${vStr ? `?v=${vStr}` : ""}#landsat`;
   };
 
   // Open QR modal and generate QR code
@@ -180,6 +269,7 @@ export function LandsatSpeller() {
     if (!shareUrl) return;
     try {
       await navigator.clipboard.writeText(shareUrl);
+      playConfirm();
       setIsCopied(true);
       setTimeout(() => setIsCopied(false), 2000);
     } catch (err) {
@@ -201,7 +291,7 @@ export function LandsatSpeller() {
       const gap = 16;
       const paddingX = 80;
       const paddingTop = 80;
-      const paddingBottom = 130;
+      const paddingBottom = 168;
 
       const totalWidth = paddingX * 2 + validCards.length * cardWidth + (validCards.length - 1) * gap;
       const totalHeight = paddingTop + cardHeight + paddingBottom;
@@ -262,7 +352,14 @@ export function LandsatSpeller() {
       ctx.letterSpacing = "0.2em";
       ctx.fillText(nameString, totalWidth / 2, paddingTop + cardHeight + 80);
 
+      // Subtle footer watermark for shared banners
+      ctx.fillStyle = "#7a7a82";
+      ctx.font = "500 22px ui-monospace, SFMono-Regular, monospace";
+      ctx.letterSpacing = "0.14em";
+      ctx.fillText("SHUV-ML.VERCEL.APP · 20.29° N · 85.82° E", totalWidth / 2, paddingTop + cardHeight + 128);
+
       // Trigger download
+      playConfirm();
       const link = document.createElement("a");
       link.download = `landsat-${text.toLowerCase().replace(/[^a-z0-9]/g, "-")}.png`;
       link.href = canvas.toDataURL("image/png");
@@ -479,6 +576,31 @@ export function LandsatSpeller() {
                 <path d="M15 15l6 6" />
                 <path d="M4 4l5 5" />
               </svg>
+            </button>
+
+            {/* Inline 1-click Copy Share Link Button */}
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              disabled={cards.length === 0}
+              className={`ml-1.5 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border bg-panel transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                isCopied
+                  ? "border-accent text-accent"
+                  : "border-line/80 text-muted enabled:hover:border-accent enabled:hover:bg-bg enabled:hover:text-ink"
+              }`}
+              title={isCopied ? "Link copied!" : "Copy shareable link"}
+              aria-label="Copy shareable link"
+            >
+              {isCopied ? (
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              ) : (
+                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                </svg>
+              )}
             </button>
 
             {/* QR Code Share Button */}

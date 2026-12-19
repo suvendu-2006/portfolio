@@ -810,3 +810,91 @@ html:not([data-intro="pending"]) .ribbon-shine::after {
     border-color: rgb(var(--line)) !important;
   }
 }
+
+/* ============================================================
+   Live Odisha Weather & Solar Phase Sky Sync (GPU-only layers)
+   ============================================================ */
+.sky__solar {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+.sky[data-solar="dawn"] .sky__solar {
+  opacity: 1;
+  background: radial-gradient(ellipse 90% 55% at 50% 0%, rgba(251, 146, 60, 0.14), rgba(244, 114, 182, 0.08) 45%, transparent 78%);
+}
+.sky[data-solar="golden"] .sky__solar {
+  opacity: 1;
+  background: radial-gradient(ellipse 95% 58% at 62% 8%, rgba(245, 158, 11, 0.16), rgba(251, 113, 133, 0.07) 48%, transparent 80%);
+}
+.sky[data-weather="cloudy"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgb(var(--bg) / calc(var(--cloud-opacity, 0.4) * 0.14));
+}
+.sky__mist {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgb(var(--bg) / 0.34),
+    rgba(203, 213, 225, 0.08) 50%,
+    transparent 85%
+  );
+}
+.sky__rain {
+  position: absolute;
+  inset: -40% -20%;
+  pointer-events: none;
+  opacity: 0.24;
+  transform: rotate(12deg);
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 46px,
+    rgba(226, 232, 240, 0.28) 46px,
+    rgba(226, 232, 240, 0.28) 47px
+  );
+  background-size: 94px 120px;
+  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 72%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 72%, transparent);
+  animation: sky-rain-fall 0.85s linear infinite;
+  will-change: transform;
+}
+[data-theme="light"] .sky__rain {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 46px,
+    rgba(30, 64, 175, 0.22) 46px,
+    rgba(30, 64, 175, 0.22) 47px
+  );
+}
+.sky__rain[data-storm="true"] {
+  opacity: 0.38;
+  animation: sky-rain-fall 0.62s linear infinite, sky-storm-pulse 9s ease-in-out infinite;
+}
+@keyframes sky-rain-fall {
+  from {
+    transform: rotate(12deg) translate3d(0, -120px, 0);
+  }
+  to {
+    transform: rotate(12deg) translate3d(0, 120px, 0);
+  }
+}
+@keyframes sky-storm-pulse {
+  0%, 92%, 100% { filter: brightness(1); }
+  94% { filter: brightness(1.65); }
+  96% { filter: brightness(1.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky__rain {
+    animation: none !important;
+  }
+}

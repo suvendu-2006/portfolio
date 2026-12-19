@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { githubUser, email } from "@/data/content";
+import { playPaletteToggle, toggleSound } from "@/lib/sound";
 
 interface Item {
   label: string;
@@ -38,6 +39,15 @@ function SunIcon() {
     <svg viewBox="0 0 24 24" className={ico} aria-hidden="true" {...stroke}>
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </svg>
+  );
+}
+function SoundIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className={ico} aria-hidden="true" {...stroke}>
+      <path d="M11 5L6 9H2v6h4l5 4V5z" />
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+      <path d="M18.6 5.4a9.2 9.2 0 0 1 0 13.2" />
     </svg>
   );
 }
@@ -143,6 +153,15 @@ export function CommandPalette() {
           },
         },
         {
+          label: "Toggle sound effects",
+          hint: "on / off",
+          icon: <SoundIcon />,
+          run: () => {
+            toggleSound();
+            setOpen(false);
+          },
+        },
+        {
           label: "Book a call",
           hint: "pick a slot in your timezone",
                     icon: <CalendarIcon />,
@@ -199,15 +218,22 @@ export function CommandPalette() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen((o) => !o);
+        setOpen((o) => {
+          playPaletteToggle(!o);
+          return !o;
+        });
         return;
       }
       if (e.key === "Escape" && open) {
         e.preventDefault();
+        playPaletteToggle(false);
         setOpen(false);
       }
     };
-    const onOpen = () => setOpen(true);
+    const onOpen = () => {
+      playPaletteToggle(true);
+      setOpen(true);
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("shuv:open-palette", onOpen);
     return () => {

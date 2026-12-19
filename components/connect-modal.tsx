@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { booking } from "@/data/content";
+import { playConnectChime } from "@/lib/sound";
 
 /* ============================================================
    Time helpers — everything derives from the IST availability
@@ -235,6 +236,7 @@ export function ConnectWithMe() {
     }
     setAsking(false);
     setConnected(true);
+    playConnectChime();
     connectTimer.current = window.setTimeout(openModal, 650); // let the circles meet
   };
 

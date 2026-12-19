@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { LetterMatrix } from "@/components/letter-matrix";
+import type { WeatherResponse } from "@/app/api/weather/route";
 
 const at = (d: string) => ({ "--d": d }) as CSSProperties;
 
@@ -10,6 +11,38 @@ export function Hero() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const dayVideoRef = useRef<HTMLVideoElement>(null);
   const themeLightRef = useRef(false);
+  const [weather, setWeather] = useState<WeatherResponse | null>(null);
+
+  // Fetch live Odisha weather (Open-Meteo, 15m cached) AFTER intro finishes so LCP stays instant
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      fetch("/api/weather", { cache: "default" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: WeatherResponse | null) => {
+          if (!cancelled && data?.available) setWeather(data);
+        })
+        .catch(() => {});
+    };
+    const html = document.documentElement;
+    if (html.dataset.intro !== "pending") {
+      load();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const mo = new MutationObserver(() => {
+      if (html.dataset.intro !== "pending") {
+        mo.disconnect();
+        load();
+      }
+    });
+    mo.observe(html, { attributes: true, attributeFilter: ["data-intro"] });
+    return () => {
+      cancelled = true;
+      mo.disconnect();
+    };
+  }, []);
 
   // Auto-plays seamlessly across all modern browsers (including Safari, iOS, Chrome, Brave)
   // without any native play/pause buttons, media bars, or initial freeze.
@@ -220,8 +253,18 @@ export function Hero() {
       aria-label="Introduction"
     >
       <div className="relative flex min-h-svh flex-1 flex-col overflow-hidden">
-        {/* real aurora footage (dark) + daylight sky (light) + falling comets — the hero sky */}
-        <div className="sky" aria-hidden="true">
+        {/* real aurora footage (dark) + daylight sky (light) + live Odisha weather tint + comets */}
+        <div
+          className="sky"
+          data-weather={weather?.mood ?? "clear"}
+          data-solar={weather?.solar ?? "day"}
+          style={
+            {
+              "--cloud-opacity": weather?.cloudCover != null ? String(Math.min(1, weather.cloudCover / 100)) : "0",
+            } as CSSProperties
+          }
+          aria-hidden="true"
+        >
           {/* Dark sky: aurora poster + video */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -267,6 +310,11 @@ export function Hero() {
             />
           </div>
           <div className="sky__veil" />
+          <div className="sky__solar" />
+          {(weather?.mood === "rain" || weather?.mood === "storm") && (
+            <div className="sky__rain" data-storm={weather.mood === "storm" ? "true" : "false"} />
+          )}
+          {weather?.mood === "mist" && <div className="sky__mist" />}
           <div className="comets">
             <i />
             <i />
@@ -324,9 +372,21 @@ export function Hero() {
           <p className="text-ink">
             <span className="text-accent">※</span> AI &amp; ML
           </p>
-          <p className="mt-1.5 text-[10px] font-medium uppercase tracking-[0.18em] text-muted">
-            20.29° N · 85.82° E
-            <span className="blink-cursor" aria-hidden="true" />
+          <p
+            className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-[10px] font-medium uppercase tracking-[0.18em] text-muted"
+            title={
+              weather?.available
+                ? `Live Odisha sky — ${weather.tempC}°C · ${weather.label}${weather.humidity != null ? ` · ${weather.humidity}% humidity` : ""}`
+                : undefined
+            }
+          >
+            <span>20.29° N · 85.82° E</span>
+            {weather?.available && typeof weather.tempC === "number" && (
+              <span className="text-soft/90 normal-case tracking-[0.06em]">
+                · {weather.tempC}°C {weather.label}
+              </span>
+            )}
+            <span className="blink-cursor !ml-0" aria-hidden="true" />
           </p>
         </div>
         <div

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { playPaletteToggle } from "@/lib/sound";
 import { phelpsQuotes, projects, site, skills, githubUser } from "@/data/content";
 import { VisitorPill } from "@/components/visitor-pill";
 
@@ -183,24 +184,36 @@ export function Terminal() {
       const typing =
         t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable;
       if (e.key === "Escape") {
-        setOpen(false);
+        setOpen((o) => {
+          if (o) playPaletteToggle(false);
+          return false;
+        });
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "`" || e.key === "~") {
         e.preventDefault();
-        setOpen((o) => !o);
+        setOpen((o) => {
+          playPaletteToggle(!o);
+          return !o;
+        });
         return;
       }
       if (/^[a-z]$/i.test(e.key)) {
         buffer.current = (buffer.current + e.key.toLowerCase()).slice(-4);
         if (buffer.current === "shuv") {
           buffer.current = "";
-          setOpen((o) => !o);
+          setOpen((o) => {
+            playPaletteToggle(!o);
+            return !o;
+          });
         }
       }
     };
-    const onOpen = () => setOpen(true);
+    const onOpen = () => {
+      playPaletteToggle(true);
+      setOpen(true);
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("shuv:open-terminal", onOpen);
     return () => {

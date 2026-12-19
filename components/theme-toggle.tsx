@@ -2,11 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { m, useReducedMotion } from "framer-motion";
+import { playGlassTick } from "@/lib/sound";
 
 /**
  * Instant, lag-free theme toggle synced to html[data-theme="light"].
  */
-export function ThemeToggle({ glassBacked = false }: { glassBacked?: boolean }) {
+export function ThemeToggle({
+  glassBacked = false,
+  id = "themeToggle",
+}: {
+  glassBacked?: boolean;
+  id?: string;
+}) {
   const [light, setLight] = useState(false);
   const reduced = useReducedMotion();
 
@@ -33,6 +40,7 @@ export function ThemeToggle({ glassBacked = false }: { glassBacked?: boolean }) 
   }
 
   function onToggle() {
+    playGlassTick();
     const next = light ? "dark" : "light";
     applyTheme(next);
     setLight(next === "light");
@@ -41,7 +49,7 @@ export function ThemeToggle({ glassBacked = false }: { glassBacked?: boolean }) 
   return (
     <button
       type="button"
-      id="themeToggle"
+      id={id}
       aria-label={light ? "Switch to dark mode" : "Switch to light mode"}
       onClick={onToggle}
       className={`grid size-9 place-items-center rounded-full text-soft transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:size-8 ${
