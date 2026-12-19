@@ -297,7 +297,7 @@ export function Hero() {
 
         {/* vertical ribbon — pulled in from the edge so it's fully visible */}
         <div
-          className="hero-slide absolute right-3 top-[34%] z-10 sm:right-5"
+          className="hero-slide absolute right-2 top-[15%] z-10 sm:right-5 sm:top-[34%]"
           style={at("0.9s")}
         >
           <a
@@ -308,10 +308,10 @@ export function Hero() {
           </a>
         </div>
 
-        {/* inset hairline frame, Aki-style */}
+        {/* inset hairline frame, Aki-style — sits cleanly below floating Liquid Glass header */}
         <div
           aria-hidden="true"
-          className="hero-frame pointer-events-none absolute inset-2 border border-line/70 sm:inset-3"
+          className="hero-frame pointer-events-none absolute inset-x-2 bottom-2 top-[62px] border border-line/70 sm:inset-x-3 sm:bottom-3 sm:top-[68px]"
           style={at("0.2s")}
         />
 

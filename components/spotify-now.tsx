@@ -304,7 +304,7 @@ export function SpotifyBrand() {
                 track.playing ? "bg-[#1db954] motion-safe:animate-pulse" : "bg-muted"
               }`}
             />
-            <span className="truncate text-[8.5px] font-medium uppercase tracking-[0.16em] text-muted">
+            <span className="truncate text-[8.5px] font-medium uppercase tracking-[0.16em] text-soft">
               {track.playing ? "Now playing" : "Recently played"}
             </span>
           </span>
@@ -312,19 +312,19 @@ export function SpotifyBrand() {
             {track.title}
           </span>
           {track.artist && (
-            <span className="truncate text-[10px] leading-tight text-muted sm:text-[11px]">
+            <span className="truncate text-[10px] leading-tight text-soft sm:text-[11px]">
               {track.artist}
             </span>
           )}
         </span>
       ) : track ? (
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink/85">
           <span>Spotify</span>
         </span>
       ) : (
         <span className="flex min-w-0 flex-col gap-1" aria-hidden="true">
-          <span className="h-2 w-16 animate-pulse rounded bg-line/70" />
-          <span className="h-3 w-24 animate-pulse rounded bg-line/70" />
+          <span className="h-2 w-16 animate-pulse rounded bg-ink/15" />
+          <span className="h-3 w-24 animate-pulse rounded bg-ink/15" />
         </span>
       )}
     </a>

@@ -294,7 +294,7 @@ export function CommandPalette() {
               </button>
             </div>
 
-            <div ref={listRef} className="max-h-[46vh] overflow-y-auto p-2 [scrollbar-width:thin]">
+            <div ref={listRef} className="max-h-[min(560px,62vh)] overflow-y-auto p-2 [scrollbar-width:thin]">
               {flat.length ? (
                 filtered.map((g) => (
                   <div key={g.title} className="mb-1">

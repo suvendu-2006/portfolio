@@ -42,16 +42,30 @@ export function CodingStatus() {
   const [github, setGithub] = useState<PushState | null>(null);
   const [githubHidden, setGithubHidden] = useState(false);
 
+  const failCountRef = useRef(0);
+  const stoppedRef = useRef(false);
+
   const loadWaka = useCallback(async () => {
+    if (stoppedRef.current) return;
     try {
       const res = await fetch(`/api/wakatime?_t=${Date.now()}`, {
         cache: "no-store",
         headers: { Pragma: "no-cache" },
       });
-      if (res.status === 501 || !res.ok) {
+      if (res.status === 501 || res.status === 401 || res.status === 403) {
+        stoppedRef.current = true;
         setWakaHidden(true);
         return;
       }
+      if (!res.ok) {
+        failCountRef.current += 1;
+        setWakaHidden(true);
+        if (failCountRef.current >= 2) {
+          stoppedRef.current = true;
+        }
+        return;
+      }
+      failCountRef.current = 0;
       const d = await res.json();
       if (d.totalText !== undefined) {
         const secs = Number(d.totalSeconds ?? 0);

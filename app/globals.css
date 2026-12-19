@@ -73,10 +73,12 @@ select,
   color: rgb(var(--bg));
 }
 
-:focus-visible {
-  outline: 2px solid rgb(var(--accent));
-  outline-offset: 3px;
-  border-radius: 2px;
+@layer base {
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
 }
 
 /* Aki-style letter matrix (hero) */
@@ -190,8 +192,9 @@ video::-webkit-media-controls-overlay-enclosure {
   inset: 0;
   background: linear-gradient(
     to bottom,
-    rgb(var(--bg) / 0.45),
-    rgb(var(--bg) / 0.55) 70%,
+    rgb(var(--bg) / 0.14),
+    rgb(var(--bg) / 0.48) 26%,
+    rgb(var(--bg) / 0.56) 72%,
     rgb(var(--bg) / 0.92)
   );
 }
@@ -204,7 +207,7 @@ video::-webkit-media-controls-overlay-enclosure {
   inset: 0;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.7s ease;
+  transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 [data-theme="light"] .sky__day {
   opacity: 1;
@@ -245,12 +248,13 @@ video::-webkit-media-controls-overlay-enclosure {
   100% { transform: translate3d(72vw, 66vh, 0) rotate(44deg); opacity: 0; }
 }
 
-/* light mode: daylight clouds show softly behind the letters */
+/* light mode: keep sky/clouds vivid at the top for floating Liquid Glass pills, soft veil below */
 [data-theme="light"] .sky__veil {
   background: linear-gradient(
     to bottom,
-    rgb(var(--bg) / 0.48),
-    rgb(var(--bg) / 0.56) 70%,
+    rgb(var(--bg) / 0.10),
+    rgb(var(--bg) / 0.42) 26%,
+    rgb(var(--bg) / 0.54) 72%,
     rgb(var(--bg) / 0.92)
   );
 }
@@ -395,24 +399,19 @@ video::-webkit-media-controls-overlay-enclosure {
 }
 ::view-transition-old(root) {
   z-index: 1;
-  animation: vt-dim-old 0.75s cubic-bezier(0.65, 0, 0.35, 1) both;
 }
 ::view-transition-new(root) {
   z-index: 2;
 }
-@keyframes vt-dim-old {
-  to {
-    transform: scale(0.985);
-    opacity: 0.55;
-  }
-}
 
-/* soft crossfade fallback for browsers without View Transitions */
-body,
-header,
-section,
-footer {
-  transition: background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease;
+/* soft crossfade fallback ONLY when View Transitions is unavailable */
+@supports not (view-transition-name: none) {
+  body,
+  header,
+  section,
+  footer {
+    transition: background-color 0.45s ease, color 0.45s ease, border-color 0.45s ease;
+  }
 }
 
 /* ------------------------------------------------------------
@@ -622,11 +621,11 @@ html[data-intro="done"] .hero-frame {
 @keyframes hero-track {
   from {
     opacity: 0;
-    letter-spacing: 0.42em;
+    transform: translate3d(0, 8px, 0) scale(1.035);
   }
   to {
     opacity: 1;
-    letter-spacing: 0em;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 @keyframes hero-frame {
@@ -765,5 +764,49 @@ html:not([data-intro="pending"]) .ribbon-shine::after {
   to {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+/* ============================================================
+   Apple Liquid Glass Scroll Edge Effect (ScrollEdgeEffectStyle.soft)
+   & Accessibility Reduced-Transparency Fallback
+   ============================================================ */
+.lg-scroll-edge-soft {
+  opacity: 0;
+  background: linear-gradient(
+    to bottom,
+    rgb(var(--bg) / 0.97) 0%,
+    rgb(var(--bg) / 0.92) 62%,
+    rgb(var(--bg) / 0) 100%
+  );
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+  transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lg-scroll-edge-soft[data-scrolled="true"] {
+  opacity: 1;
+}
+
+.lg-glass-pill {
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.25s ease,
+    background-color 0.25s ease,
+    border-color 0.25s ease;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .lg-scroll-edge-soft {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgb(var(--bg) / 0.96);
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .lg-glass-pill {
+    background-color: rgb(var(--panel) / 0.96) !important;
+    border-color: rgb(var(--line)) !important;
   }
 }

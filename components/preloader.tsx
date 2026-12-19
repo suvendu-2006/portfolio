@@ -17,17 +17,17 @@ const CENTER = { x: VB_W / 2, y: VB_H / 2 };
 
 const T = {
   dotIn: 240, // white pen dot breathes in at center
-  rise: 460, // C1 velocity-matched glide into first stroke start
+  rise: 500, // C1 velocity-matched glide into first stroke start
   speed: 455, // lush Apple-pace continuous velocity (smooth 60/120Hz arc density on big screens)
-  hopMin: 180, // shortest pen-lift hop duration (e.g. up to "t" crossbar)
-  hopMax: 270, // longest pen-lift hop duration
-  hopSpeed: 840, // pen-lift hop velocity
+  hopMin: 190, // shortest pen-lift hop duration (e.g. up to "t" crossbar)
+  hopMax: 280, // longest pen-lift hop duration
+  hopSpeed: 820, // pen-lift hop velocity
   hold1: 320, // pause after "hello" completes
-  clear1: 280, // smooth fade to pure black before page 2
+  clear1: 300, // smooth fade to pure black before page 2
   swap: 120, // pure black beat before "namaste"
   hold2: 380, // pause after "namaste" completes
-  dotOut: 240, // dot fades out smoothly before stage dissolve
-  fade: 720, // silky stage crossfade into hero on large screens
+  dotOut: 260, // dot fades out smoothly before stage dissolve
+  fade: 780, // silky stage crossfade into hero on large screens
   failsafe: 20000, // safety cutoff with ample headroom
 };
 
@@ -653,7 +653,8 @@ export function Preloader() {
 
           timeline.push({
             dur: T.rise,
-            render: (_e, k) => {
+            render: (_e, p) => {
+              const k = easeInOutCubic(p);
               const m = 1 - k;
               const x =
                 m * m * m * CENTER.x +
@@ -673,7 +674,7 @@ export function Preloader() {
           timeline.push({
             dur: first.durMs,
             render: (_e, p) => {
-              const s = queryMotion(first, p);
+              const s = queryMotion(first, easeInOutSine(p));
               const tipLocal = evalCubic(first.segs[s.segIdx], s.segT);
               drawWord(word, grad, 0, s, 1);
               drawDot(tipLocal.x + word.ox, tipLocal.y + word.oy, 1, dotR);
@@ -762,7 +763,9 @@ export function Preloader() {
         }
 
         clearCanvas();
-        // Warm up gradient/stroke pipeline off-frame + settle 2 paint frames so mount never hitches
+        // Pre-warm both words' offscreen bitmaps + Path2D caches across two idle frames before tick 0
+        // so switching from "hello" to "namaste" allocates zero paths mid-stroke.
+        drawWord(namaste, namasteGrad, 0, namaste.motions[0].samples[0], 0.02);
         drawWord(hello, helloGrad, 0, hello.motions[0].samples[0], 0.02);
         clearCanvas();
         await new Promise<void>((r) =>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, m, useScroll } from "framer-motion";
+import { NavLiquidGlass } from "@/components/nav-liquid-glass";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SpotifyBrand } from "@/components/spotify-now";
 
@@ -15,8 +16,18 @@ const links = [
 export function Nav() {
   const { scrollYProgress } = useScroll();
   const [active, setActive] = useState("");
+  const [hoveredHref, setHoveredHref] = useState<string | null>(null);
+  const [hoveredPillKind, setHoveredPillKind] = useState<string | null>(null);
+  const [webglGlass, setWebglGlass] = useState(false);
+  const [isLight, setIsLight] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+  const headerInnerRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const [pillBox, setPillBox] = useState({ left: 4, top: 2, width: 76, height: 28, visible: false });
 
   // smart nav: hides while scrolling down, returns the moment you scroll up
   useEffect(() => {
@@ -71,6 +82,51 @@ export function Nav() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
+  // Sync dark/light theme + scrolled state for Apple ScrollEdgeEffectStyle.soft
+  useEffect(() => {
+    const sync = () => {
+      setIsLight(document.documentElement.dataset.theme === "light");
+      setScrolled(window.scrollY > 20);
+    };
+    sync();
+    const mo = new MutationObserver(sync);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    window.addEventListener("scroll", sync, { passive: true });
+    return () => {
+      mo.disconnect();
+      window.removeEventListener("scroll", sync);
+    };
+  }, []);
+
+  const focusedNavKey = hoveredHref ?? (active ? `#${active}` : "");
+
+  // Measure live anchor geometry for horizontal Apple Liquid Glass capsule glide
+  useEffect(() => {
+    const syncPill = () => {
+      const strip = stripRef.current;
+      const anchor = focusedNavKey ? linkRefs.current[focusedNavKey] : null;
+      if (!strip || !anchor) {
+        setPillBox((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+        return;
+      }
+      const sb = strip.getBoundingClientRect();
+      const ab = anchor.getBoundingClientRect();
+      if (ab.width <= 0 || ab.height <= 0) return;
+      setPillBox({
+        left: ab.left - (sb.left + strip.clientLeft),
+        top: ab.top - (sb.top + strip.clientTop),
+        width: ab.width,
+        height: ab.height,
+        visible: true,
+      });
+    };
+
+    syncPill();
+    document.fonts?.ready?.then(syncPill).catch(() => {});
+    window.addEventListener("resize", syncPill);
+    return () => window.removeEventListener("resize", syncPill);
+  }, [focusedNavKey]);
+
   const handleNavClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
     href: string
@@ -98,91 +154,195 @@ export function Nav() {
   return (
     <>
       <header
-        className={`fixed inset-x-0 top-0 z-50 border-b border-line bg-bg/95 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        ref={headerRef}
+        onFocusCapture={() => setHidden(false)}
+        className={`fixed inset-x-0 top-0 z-50 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           hidden ? "-translate-y-full" : "translate-y-0"
         }`}
       >
+        {/* ScrollEdgeEffectStyle.soft — absent at Hero top so sky/aurora extends unobstructed; soft fade on scroll */}
+        <div
+          aria-hidden="true"
+          data-scrolled={scrolled ? "true" : "false"}
+          className="lg-scroll-edge-soft pointer-events-none absolute inset-x-0 top-0 h-20"
+        />
         <m.div
           aria-hidden="true"
           className="fixed inset-x-0 top-0 z-[60] h-0.5 origin-left bg-accent"
           style={{ scaleX: scrollYProgress }}
         />
-        <div className="mx-auto flex h-14 max-w-content items-center justify-between gap-2 px-3.5 sm:px-5">
-          <SpotifyBrand />
+        <div
+          ref={headerInnerRef}
+          className="relative mx-auto flex h-16 max-w-content items-center justify-between gap-2 px-3.5 sm:px-5"
+        >
+          {/* Shared Single-Pass GlassEffectContainer Optical Layer */}
+          <NavLiquidGlass
+            headerRef={headerRef}
+            containerRef={headerInnerRef}
+            stripRef={stripRef}
+            pillBox={pillBox}
+            focusedKey={focusedNavKey}
+            hovered={hoveredHref !== null}
+            hoveredPillKind={hoveredPillKind}
+            isLight={isLight}
+            headerHidden={hidden}
+            onWebGLStateChange={setWebglGlass}
+          />
 
-          {/* Desktop Navigation Links */}
-          <nav aria-label="Primary" className="hidden sm:flex items-center gap-1 sm:gap-2">
-            {links.map((link, i) => {
-              const isActive = active === link.href.slice(1);
-              return (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  onClick={(e) => handleNavClick(e, link.href)}
-                  aria-current={isActive ? "true" : undefined}
-                  className={`u-line u-line-tight shrink-0 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                    isActive ? "text-ink" : "text-soft hover:text-ink"
-                  }`}
-                >
-                  <span className={`mr-1.5 text-[10px] ${isActive ? "text-accent" : "text-muted"}`}>
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  {link.label}
-                </a>
-              );
-            })}
-            <a
-              href="/resume.pdf"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="See Resume (opens PDF in a new tab)"
-              className="group ml-1 inline-flex items-center gap-1.5 rounded-full border border-line bg-panel/70 px-3 py-1 text-[12px] font-medium text-ink transition-all hover:border-accent hover:text-accent active:scale-95"
+          {/* Leading Spotify Brand — kept clean outside Liquid Glass */}
+          <div className="relative z-20">
+            <SpotifyBrand />
+          </div>
+
+          {/* Center & Trailing Desktop Navigation Groups (ToolbarSpacer separation) */}
+          <nav aria-label="Primary" className="hidden sm:flex items-center gap-3">
+            {/* Segmented Apple Liquid Glass Strip for Projects · Skills · About · Contact */}
+            <div
+              ref={stripRef}
+              data-glass-pill="strip"
+              onMouseLeave={() => {
+                if (!webglGlass) setHoveredHref(null);
+              }}
+              className={`lg-glass-pill relative z-20 flex items-center gap-0.5 rounded-full px-1 py-0.5 ${
+                webglGlass
+                  ? "border border-transparent bg-transparent"
+                  : "border border-line/70 bg-panel/75 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.35)] backdrop-blur-md"
+              }`}
             >
-              <span>See Resume</span>
-              <svg
-                className="size-3 text-muted transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+              {/* Solid accessible fallback pill if WebGL2 unavailable or Reduce Transparency is enabled */}
+              {!webglGlass && pillBox.visible && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 left-0 z-10 rounded-full border border-line bg-ink/10 transition-[transform,width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+                  style={{
+                    width: `${pillBox.width}px`,
+                    height: `${pillBox.height}px`,
+                    transform: `translate3d(${pillBox.left}px, ${pillBox.top}px, 0)`,
+                  }}
+                />
+              )}
+
+              {links.map((link, i) => {
+                const isActive = active === link.href.slice(1);
+                return (
+                  <a
+                    key={link.href}
+                    ref={(el) => {
+                      linkRefs.current[link.href] = el;
+                    }}
+                    data-nav-href={link.href}
+                    href={link.href}
+                    onMouseEnter={() => {
+                      if (!webglGlass) setHoveredHref(link.href);
+                    }}
+                    onClick={(e) => handleNavClick(e, link.href)}
+                    aria-current={isActive ? "true" : undefined}
+                    className={`relative z-30 shrink-0 rounded-full px-3 py-1 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                      webglGlass ? "text-transparent" : isActive ? "text-ink" : "text-soft hover:text-ink"
+                    }`}
+                  >
+                    <span
+                      data-nav-num="true"
+                      className={`mr-1.5 text-[10px] ${
+                        webglGlass ? "text-transparent" : isActive ? "text-accent" : "text-muted"
+                      }`}
+                    >
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <span data-nav-text="true">{link.label}</span>
+                  </a>
+                );
+              })}
+            </div>
+
+            {/* Trailing Utility & CTA Group */}
+            <div className="relative z-20 flex items-center gap-1.5">
+              <a
+                href="/resume.pdf"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="See Resume (opens PDF in a new tab)"
+                data-glass-pill="resume"
+                onMouseEnter={() => setHoveredPillKind("resume")}
+                onMouseLeave={() => setHoveredPillKind((k) => (k === "resume" ? null : k))}
+                className={`lg-glass-pill group inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium text-ink transition-all active:scale-95 ${
+                  webglGlass
+                    ? "border border-transparent bg-transparent"
+                    : "border border-line bg-panel/70 hover:border-accent backdrop-blur-md"
+                }`}
               >
-                <path d="M7 17L17 7M17 7H7M17 7V17" />
-              </svg>
-            </a>
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent("shuv:open-palette"))}
-              aria-label="Open command palette"
-              title="Command palette (⌘K)"
-              className="hidden items-center gap-1.5 rounded-md border border-line px-2 py-1 font-mono text-[10px] text-muted transition-colors hover:border-accent/50 hover:text-accent lg:flex"
-            >
-              ⌘K
-            </button>
-            <ThemeToggle />
+                <span>See Resume</span>
+                <svg
+                  className="size-3 text-muted transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M7 17L17 7M17 7H7M17 7V17" />
+                </svg>
+              </a>
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent("shuv:open-palette"))}
+                aria-label="Open command palette"
+                title="Command palette (⌘K)"
+                data-glass-pill="cmdk"
+                onMouseEnter={() => setHoveredPillKind("cmdk")}
+                onMouseLeave={() => setHoveredPillKind((k) => (k === "cmdk" ? null : k))}
+                className={`lg-glass-pill hidden items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] text-ink/80 transition-colors hover:text-ink lg:flex ${
+                  webglGlass
+                    ? "border border-transparent bg-transparent"
+                    : "border border-line bg-panel/70 hover:border-accent/50 backdrop-blur-md"
+                }`}
+              >
+                ⌘K
+              </button>
+              <div
+                data-glass-pill="theme"
+                onMouseEnter={() => setHoveredPillKind("theme")}
+                onMouseLeave={() => setHoveredPillKind((k) => (k === "theme" ? null : k))}
+                className="rounded-full"
+              >
+                <ThemeToggle glassBacked={webglGlass} />
+              </div>
+            </div>
           </nav>
 
           {/* Mobile Action Buttons (See Resume + Theme Toggle + Hamburger Menu) */}
-          <div className="flex sm:hidden items-center gap-1.5">
+          <div className="relative z-20 flex sm:hidden items-center gap-1.5">
             <a
               href="/resume.pdf"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="See Resume"
-              className="flex h-8 items-center gap-1 rounded-lg border border-line bg-panel/80 px-2.5 text-[11px] font-semibold text-ink transition-colors hover:border-accent/40 active:scale-95"
+              data-glass-pill="resume"
+              className={`lg-glass-pill flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-ink transition-colors active:scale-95 ${
+                webglGlass
+                  ? "border border-transparent bg-transparent"
+                  : "border border-line bg-panel/80 hover:border-accent/40 backdrop-blur-md"
+              }`}
             >
               <span>Resume</span>
-              <span className="text-[10px] text-accent">↗</span>
+              <span className="text-[10px] text-ink/75">↗</span>
             </a>
-            <ThemeToggle />
+            <div data-glass-pill="theme" className="rounded-full">
+              <ThemeToggle glassBacked={webglGlass} />
+            </div>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((o) => !o)}
               aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileMenuOpen}
-              className="flex size-8 items-center justify-center rounded-lg border border-line bg-panel/80 text-ink transition-colors hover:border-accent/40 active:scale-95"
+              data-glass-pill="menu"
+              className={`lg-glass-pill flex size-8 items-center justify-center rounded-full text-ink transition-colors active:scale-95 ${
+                webglGlass
+                  ? "border border-transparent bg-transparent"
+                  : "border border-line bg-panel/80 hover:border-accent/40 backdrop-blur-md"
+              }`}
             >
               {mobileMenuOpen ? (
                 <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -257,7 +417,7 @@ export function Nav() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 top-14 z-40 bg-black/50 backdrop-blur-[2px] sm:hidden"
+            className="fixed inset-0 top-16 z-40 bg-black/50 backdrop-blur-[2px] sm:hidden"
             aria-hidden="true"
           />
         )}

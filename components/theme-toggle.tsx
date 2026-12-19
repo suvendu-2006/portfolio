@@ -3,28 +3,28 @@
 import { useEffect, useState } from "react";
 import { m, useReducedMotion } from "framer-motion";
 
-type DocumentWithViewTransitions = Document & {
-  startViewTransition?: (updateCallback: () => void) => { ready: Promise<void> };
-};
-
 /**
- * Theme toggle. Uses the View Transitions API for the circular reveal —
- * the new theme sweeps out from the button with a strong cinematic ease
- * while the old theme dims and sinks beneath it (see the ::view-transition
- * rules in globals.css); falls back to a soft color crossfade where
- * unsupported. The sun/moon icon spins in when it swaps.
+ * Instant, lag-free theme toggle synced to html[data-theme="light"].
  */
-export function ThemeToggle() {
+export function ThemeToggle({ glassBacked = false }: { glassBacked?: boolean }) {
   const [light, setLight] = useState(false);
   const reduced = useReducedMotion();
 
   useEffect(() => {
-    setLight(document.documentElement.dataset.theme === "light");
+    const sync = () => {
+      setLight(document.documentElement.dataset.theme === "light");
+    };
+    sync();
+    const mo = new MutationObserver(sync);
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => mo.disconnect();
   }, []);
 
   function applyTheme(next: "dark" | "light") {
-    if (next === "light") document.documentElement.dataset.theme = "light";
-    else delete document.documentElement.dataset.theme;
+    document.documentElement.dataset.theme = next;
     try {
       localStorage.setItem("theme", next);
     } catch {}
@@ -32,45 +32,10 @@ export function ThemeToggle() {
     if (meta) meta.setAttribute("content", next === "dark" ? "#0a0a0b" : "#fafaf9");
   }
 
-  function onToggle(e: React.MouseEvent<HTMLButtonElement>) {
+  function onToggle() {
     const next = light ? "dark" : "light";
-    const apply = () => {
-      applyTheme(next);
-      setLight(next === "light");
-    };
-
-    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const doc = document as DocumentWithViewTransitions;
-
-    if (!doc.startViewTransition || prefersReduced) {
-      apply();
-      return;
-    }
-
-    // capture coordinates synchronously
-    const x = e.clientX;
-    const y = e.clientY;
-    const endRadius = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y)
-    );
-
-    const transition = doc.startViewTransition(apply);
-    transition.ready.then(() => {
-      document.documentElement.animate(
-        {
-          clipPath: [
-            `circle(0px at ${x}px ${y}px)`,
-            `circle(${endRadius}px at ${x}px ${y}px)`,
-          ],
-        },
-        {
-          duration: 750,
-          easing: "cubic-bezier(0.65, 0, 0.35, 1)",
-          pseudoElement: "::view-transition-new(root)",
-        }
-      );
-    });
+    applyTheme(next);
+    setLight(next === "light");
   }
 
   return (
@@ -79,7 +44,11 @@ export function ThemeToggle() {
       id="themeToggle"
       aria-label={light ? "Switch to dark mode" : "Switch to light mode"}
       onClick={onToggle}
-      className="grid size-9 place-items-center rounded-full border border-line text-soft transition-colors hover:border-muted hover:text-ink sm:size-8"
+      className={`grid size-9 place-items-center rounded-full text-soft transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:size-8 ${
+        glassBacked
+          ? "border border-transparent bg-transparent"
+          : "border border-line hover:border-muted"
+      }`}
     >
       <m.span
         key={light ? "moon" : "sun"}
