@@ -10,7 +10,6 @@ import { HairLine } from "@/components/hairline";
 import { MaskReveal } from "@/components/mask-reveal";
 import { InkFill } from "@/components/ink-fill";
 import { DrawLine } from "@/components/draw-line";
-import { playConfirm } from "@/lib/sound";
 
 interface LandsatSpellerProps {
   initialName?: string;
@@ -114,7 +113,6 @@ export function LandsatSpeller({
     setText(clean);
     setInputValue(clean);
     setSelectedIndex(0);
-    playConfirm();
     if (typeof window !== "undefined") {
       const vStr = encodeVariants(variantOffsets, clean.length);
       const nextUrl = window.location.pathname.startsWith("/name/")
@@ -203,7 +201,6 @@ export function LandsatSpeller({
       nextOffsets[i] = Math.floor(Math.random() * 10);
     });
     setVariantOffsets(nextOffsets);
-    playConfirm();
     if (typeof window !== "undefined" && text.trim()) {
       const clean = text.trim();
       const vStr = encodeVariants(nextOffsets, clean.length);
@@ -269,7 +266,6 @@ export function LandsatSpeller({
     if (!shareUrl) return;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      playConfirm();
       setIsCopied(true);
       setTimeout(() => setIsCopied(false), 2000);
     } catch (err) {
@@ -359,7 +355,6 @@ export function LandsatSpeller({
       ctx.fillText("SHUV-ML.VERCEL.APP · 20.29° N · 85.82° E", totalWidth / 2, paddingTop + cardHeight + 128);
 
       // Trigger download
-      playConfirm();
       const link = document.createElement("a");
       link.download = `landsat-${text.toLowerCase().replace(/[^a-z0-9]/g, "-")}.png`;
       link.href = canvas.toDataURL("image/png");

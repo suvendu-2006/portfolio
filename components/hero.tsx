@@ -281,7 +281,7 @@ export function Hero() {
             controls={false}
             disablePictureInPicture
             disableRemotePlayback
-            preload="metadata"
+            preload="auto"
             tabIndex={-1}
             aria-hidden="true"
             src="/videos/aurora.mp4"

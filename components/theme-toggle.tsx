@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { m, useReducedMotion } from "framer-motion";
-import { playGlassTick } from "@/lib/sound";
 
 /**
  * Instant, lag-free theme toggle synced to html[data-theme="light"].
@@ -40,7 +39,6 @@ export function ThemeToggle({
   }
 
   function onToggle() {
-    playGlassTick();
     const next = light ? "dark" : "light";
     applyTheme(next);
     setLight(next === "light");

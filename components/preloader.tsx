@@ -16,18 +16,18 @@ const VB_H = +(MAX_BASE + MAX_BELOW + PAD * 2).toFixed(1);
 const CENTER = { x: VB_W / 2, y: VB_H / 2 };
 
 const T = {
-  dotIn: 240, // white pen dot breathes in at center
-  rise: 500, // C1 velocity-matched glide into first stroke start
-  speed: 455, // lush Apple-pace continuous velocity (smooth 60/120Hz arc density on big screens)
-  hopMin: 190, // shortest pen-lift hop duration (e.g. up to "t" crossbar)
-  hopMax: 280, // longest pen-lift hop duration
-  hopSpeed: 820, // pen-lift hop velocity
-  hold1: 320, // pause after "hello" completes
-  clear1: 300, // smooth fade to pure black before page 2
-  swap: 120, // pure black beat before "namaste"
-  hold2: 380, // pause after "namaste" completes
-  dotOut: 260, // dot fades out smoothly before stage dissolve
-  fade: 780, // silky stage crossfade into hero on large screens
+  dotIn: 280, // white pen dot breathes in softly at center
+  rise: 540, // silky Hermite glide into first stroke start
+  speed: 410, // unhurried Apple-pace velocity for silky 60/120Hz curves
+  hopMin: 210, // shortest pen-lift hop duration (e.g. up to "t" crossbar)
+  hopMax: 300, // longest pen-lift hop duration
+  hopSpeed: 760, // gentle pen-lift hop velocity
+  hold1: 360, // calm pause after "hello" completes
+  clear1: 340, // smooth dissolve to pure black before page 2
+  swap: 140, // quiet black beat before "namaste"
+  hold2: 420, // calm pause after "namaste" completes
+  dotOut: 280, // dot gently dissolves before stage crossfade
+  fade: 820, // buttery stage crossfade into hero
   failsafe: 20000, // safety cutoff with ample headroom
 };
 
@@ -101,9 +101,11 @@ interface CompiledWord {
 }
 
 const easeOutCubic = (p: number) => 1 - Math.pow(1 - p, 3);
-const easeInOutCubic = (p: number) =>
-  p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
 const easeInOutSine = (p: number) => -(Math.cos(Math.PI * p) - 1) / 2;
+/** Blended sine + linear curve: graceful acceleration & deceleration with gentle mid-flow. */
+const easeFlow = (p: number) => p + (easeInOutSine(p) - p) * 0.62;
+/** Soft entry curve into first stroke — avoids a dead mechanical stop at the join. */
+const easeGlideJoin = (p: number) => p - 0.16 * Math.sin(Math.PI * 2 * p) / (Math.PI * 2);
 
 function evalCubic(seg: CubicSeg, t: number): Pt {
   const m = 1 - t;
@@ -162,7 +164,7 @@ function compileWord(word: PenWord): CompiledWord {
 
     for (let si = 0; si < segs.length; si++) {
       const seg = segs[si];
-      const steps = 48;
+      const steps = 64;
       for (let s = si === 0 ? 0 : 1; s <= steps; s++) {
         const segT = s / steps;
         const local = evalCubic(seg, segT);
@@ -175,14 +177,14 @@ function compileWord(word: PenWord): CompiledWord {
       }
     }
 
-    // Arc-length invariant curvature/cusp detection + triangle filter so frame velocity
-    // changes smoothly across ~3 frames (~1.0 unit max delta-v) instead of 1-frame slams.
+    // Gentle arc-length curvature weighting + wide triangle filter so speed glides
+    // organically around tight loops without abrupt 1-frame velocity drops.
     const M = raw.length;
     const arc = new Float64Array(M);
     for (let i = 1; i < M; i++) arc[i] = arc[i - 1] + raw[i].ds;
 
     const rawWeights = new Float64Array(M);
-    const ARC_R = 14;
+    const ARC_R = 16;
     let loIdx = 0;
     let hiIdx = 0;
     for (let i = 0; i < M; i++) {
@@ -200,15 +202,15 @@ function compileWord(word: PenWord): CompiledWord {
       let slow = 1;
       if (l1 > 1 && l2 > 1) {
         const dot = Math.max(-1, Math.min(1, (d1x * d2x + d1y * d2y) / (l1 * l2)));
-        const sharp = Math.max(0, -dot - 0.25) / 0.75;
-        slow = 1 + 1.2 * Math.pow(sharp, 1.4);
+        const sharp = Math.max(0, -dot - 0.35) / 0.65;
+        slow = 1 + 0.52 * Math.pow(sharp, 1.35);
       }
       const remArc = totalLen - arc[i];
-      if (remArc < 45) slow += 1.6 * Math.pow((45 - remArc) / 45, 2);
+      if (remArc < 32) slow += 0.68 * Math.pow((32 - remArc) / 32, 2);
       rawWeights[i] = slow;
     }
 
-    const SMOOTH_R = 22;
+    const SMOOTH_R = 28;
     const weights = new Float64Array(M);
     let wL = 0;
     let wR = 0;
@@ -418,22 +420,31 @@ export function Preloader() {
     let cachedHaloGrad: CanvasGradient | null = null;
     let cachedHaloCoreR = 0;
 
-    let doneCanvas: HTMLCanvasElement | null = null;
-    let doneWordRef: CompiledWord | null = null;
-    let doneCount = -1;
-    let doneScale = 0;
+    // Dedicated incremental ink layer per word: each completed cubic segment is baked ONCE,
+    // so every animation frame is strictly O(1) — one GPU blit + one De Casteljau cubic head!
+    // Zero per-frame Path2D allocations and zero GC pauses on 60/120Hz displays.
+    interface WordBake {
+      canvas: HTMLCanvasElement;
+      ctx: CanvasRenderingContext2D;
+      grad: CanvasGradient;
+      motionIdx: number;
+      segIdx: number;
+      scale: number;
+    }
+    const wordBakes = new WeakMap<CompiledWord, WordBake>();
 
     const syncCanvasSize = () => {
       const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2);
       const maxByH = (window.innerHeight * 0.32 * VB_W) / VB_H;
       const cssW = Math.round(Math.min(window.innerWidth * 0.84, maxByH, 1020));
-      const cssH = (cssW * VB_H) / VB_W;
+      const cssH = Math.round((cssW * VB_H) / VB_W);
       canvas.style.width = `${cssW}px`;
       canvas.style.height = `${cssH}px`;
       canvas.width = Math.round(cssW * dpr);
       canvas.height = Math.round(cssH * dpr);
       scale = (cssW * dpr) / VB_W;
-      doneWordRef = null;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
     };
     syncCanvasSize();
     window.addEventListener("resize", syncCanvasSize);
@@ -469,152 +480,184 @@ export function Preloader() {
       ctx.restore();
     };
 
-    const makeGradient = (w: number) => {
-      const g = ctx.createLinearGradient(0, 0, w, 14);
+    const makeGradient = (targetCtx: CanvasRenderingContext2D, w: number) => {
+      const g = targetCtx.createLinearGradient(0, 0, w, 14);
       for (const [stop, color] of SPECTRUM_STOPS) g.addColorStop(stop, color);
       return g;
     };
 
-    const supportsPath2D = typeof Path2D !== "undefined";
-    let cachedWordRef: CompiledWord | null = null;
-    let cachedActiveIdx = -1;
-    let cachedSegIdx = -1;
-    let cachedDonePaths: Path2D[] = [];
-    let cachedPrefixPath: Path2D | null = null;
-
-    const ensureDoneBitmap = (word: CompiledWord, grad: CanvasGradient, activeIdx: number) => {
-      if (activeIdx <= 0) return null;
-      if (doneCanvas && doneWordRef === word && doneCount === activeIdx && doneScale === scale) {
-        return doneCanvas;
+    const strokeCompletedMotion = (
+      bctx: CanvasRenderingContext2D,
+      word: CompiledWord,
+      mi: number,
+      grad: CanvasGradient
+    ) => {
+      const segs = word.motions[mi]?.segs;
+      if (!segs || !segs.length) return;
+      bctx.setTransform(scale, 0, 0, scale, word.ox * scale, word.oy * scale);
+      bctx.strokeStyle = grad;
+      bctx.lineWidth = word.strokeW;
+      bctx.lineCap = "round";
+      bctx.lineJoin = "round";
+      bctx.beginPath();
+      bctx.moveTo(segs[0][0].x, segs[0][0].y);
+      for (let si = 0; si < segs.length; si++) {
+        const s = segs[si];
+        bctx.bezierCurveTo(s[1].x, s[1].y, s[2].x, s[2].y, s[3].x, s[3].y);
       }
-      if (!doneCanvas) doneCanvas = document.createElement("canvas");
-      if (doneCanvas.width !== canvas.width || doneCanvas.height !== canvas.height) {
-        doneCanvas.width = canvas.width;
-        doneCanvas.height = canvas.height;
-      }
-      const dctx = doneCanvas.getContext("2d");
-      if (!dctx) return null;
-      dctx.setTransform(1, 0, 0, 1, 0, 0);
-      dctx.clearRect(0, 0, doneCanvas.width, doneCanvas.height);
-      dctx.setTransform(scale, 0, 0, scale, word.ox * scale, word.oy * scale);
-      dctx.strokeStyle = grad;
-      dctx.lineWidth = word.strokeW;
-      dctx.lineCap = "round";
-      dctx.lineJoin = "round";
-      for (let mi = 0; mi < activeIdx && mi < word.motions.length; mi++) {
-        if (supportsPath2D && cachedDonePaths[mi]) {
-          dctx.stroke(cachedDonePaths[mi]);
-        } else {
-          const segs = word.motions[mi].segs;
-          if (!segs.length) continue;
-          dctx.beginPath();
-          dctx.moveTo(segs[0][0].x, segs[0][0].y);
-          for (let si = 0; si < segs.length; si++) {
-            const s = segs[si];
-            dctx.bezierCurveTo(s[1].x, s[1].y, s[2].x, s[2].y, s[3].x, s[3].y);
-          }
-          dctx.stroke();
-        }
-      }
-      doneWordRef = word;
-      doneCount = activeIdx;
-      doneScale = scale;
-      return doneCanvas;
+      bctx.stroke();
     };
 
-    /** Stroke completed motions via offscreen bitmap + active De Casteljau head via Path2D prefix. */
+    const strokeMotionSegmentRange = (
+      bctx: CanvasRenderingContext2D,
+      word: CompiledWord,
+      mi: number,
+      fromSegInclusive: number,
+      toSegExclusive: number,
+      grad: CanvasGradient
+    ) => {
+      const segs = word.motions[mi]?.segs;
+      if (!segs || !segs.length) return;
+      const start = Math.max(0, fromSegInclusive);
+      const end = Math.min(toSegExclusive, segs.length);
+      if (start >= end) return;
+      bctx.setTransform(scale, 0, 0, scale, word.ox * scale, word.oy * scale);
+      bctx.strokeStyle = grad;
+      bctx.lineWidth = word.strokeW;
+      bctx.lineCap = "round";
+      bctx.lineJoin = "round";
+      bctx.beginPath();
+      bctx.moveTo(segs[start][0].x, segs[start][0].y);
+      for (let si = start; si < end; si++) {
+        const s = segs[si];
+        bctx.bezierCurveTo(s[1].x, s[1].y, s[2].x, s[2].y, s[3].x, s[3].y);
+      }
+      bctx.stroke();
+    };
+
+    const getBake = (word: CompiledWord, activeIdx: number, activeSegIdx: number): WordBake | null => {
+      let bake = wordBakes.get(word);
+      if (!bake) {
+        const c = document.createElement("canvas");
+        c.width = canvas.width;
+        c.height = canvas.height;
+        const bctx = c.getContext("2d");
+        if (!bctx) return null;
+        bake = {
+          canvas: c,
+          ctx: bctx,
+          grad: makeGradient(bctx, word.w),
+          motionIdx: -1,
+          segIdx: -1,
+          scale: -1,
+        };
+        wordBakes.set(word, bake);
+      }
+
+      const needsReset =
+        bake.scale !== scale ||
+        bake.canvas.width !== canvas.width ||
+        bake.canvas.height !== canvas.height ||
+        activeIdx < bake.motionIdx ||
+        (activeIdx === bake.motionIdx && activeSegIdx < bake.segIdx);
+
+      if (needsReset) {
+        if (bake.canvas.width !== canvas.width || bake.canvas.height !== canvas.height) {
+          bake.canvas.width = canvas.width;
+          bake.canvas.height = canvas.height;
+        }
+        bake.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        bake.ctx.clearRect(0, 0, bake.canvas.width, bake.canvas.height);
+        bake.grad = makeGradient(bake.ctx, word.w);
+        bake.motionIdx = 0;
+        bake.segIdx = 0;
+        bake.scale = scale;
+        // Bake all prior completed motions in one shot (only on reset/resize)
+        for (let mi = 0; mi < activeIdx && mi < word.motions.length; mi++) {
+          strokeCompletedMotion(bake.ctx, word, mi, bake.grad);
+        }
+        bake.motionIdx = activeIdx;
+        if (activeIdx < word.motions.length && activeSegIdx > 0) {
+          strokeMotionSegmentRange(bake.ctx, word, activeIdx, 0, activeSegIdx, bake.grad);
+          bake.segIdx = activeSegIdx;
+        }
+        return bake;
+      }
+
+      // Fast incremental advance: bake only newly completed segments/motions (zero double-stroking)
+      if (activeIdx > bake.motionIdx || activeSegIdx > bake.segIdx) {
+        while (bake.motionIdx < activeIdx && bake.motionIdx < word.motions.length) {
+          strokeMotionSegmentRange(
+            bake.ctx,
+            word,
+            bake.motionIdx,
+            bake.segIdx,
+            word.motions[bake.motionIdx].segs.length,
+            bake.grad
+          );
+          bake.motionIdx++;
+          bake.segIdx = 0;
+        }
+        if (activeIdx < word.motions.length && activeSegIdx > bake.segIdx) {
+          strokeMotionSegmentRange(bake.ctx, word, activeIdx, bake.segIdx, activeSegIdx, bake.grad);
+          bake.segIdx = activeSegIdx;
+        }
+      }
+      return bake;
+    };
+
+    /**
+     * O(1) frame draw: blit baked ink layer + stroke ONLY the active De Casteljau cubic segment.
+     * Returns the exact head endpoint in global canvas coordinates so the dot never lags or wobbles.
+     */
     const drawWord = (
       word: CompiledWord,
       grad: CanvasGradient,
       activeIdx: number,
       sample: MotionSample | null,
       wordAlpha = 1
-    ) => {
+    ): Pt | null => {
       clearCanvas();
-      if (wordAlpha <= 0.01) return;
+      if (wordAlpha <= 0.01) return null;
 
-      if (supportsPath2D && cachedWordRef !== word) {
-        cachedWordRef = word;
-        cachedActiveIdx = -1;
-        cachedSegIdx = -1;
-        cachedPrefixPath = null;
-        cachedDonePaths = word.motions.map((m) => {
-          const p = new Path2D();
-          if (m.segs.length) {
-            p.moveTo(m.segs[0][0].x, m.segs[0][0].y);
-            for (let si = 0; si < m.segs.length; si++) {
-              const s = m.segs[si];
-              p.bezierCurveTo(s[1].x, s[1].y, s[2].x, s[2].y, s[3].x, s[3].y);
-            }
-          }
-          return p;
-        });
+      const safeSegIdx = sample ? sample.segIdx : 0;
+      const bake = getBake(word, activeIdx, safeSegIdx);
+      if (bake && (activeIdx > 0 || safeSegIdx > 0)) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = wordAlpha;
+        ctx.drawImage(bake.canvas, 0, 0);
+        ctx.restore();
       }
 
-      if (activeIdx > 0) {
-        const baked = ensureDoneBitmap(word, grad, activeIdx);
-        if (baked) {
-          ctx.save();
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.globalAlpha = wordAlpha;
-          ctx.drawImage(baked, 0, 0);
-          ctx.restore();
-        }
-      }
-
-      if (!sample || activeIdx >= word.motions.length) return;
-
-      ctx.save();
-      ctx.setTransform(scale, 0, 0, scale, word.ox * scale, word.oy * scale);
-      ctx.globalAlpha = wordAlpha;
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = word.strokeW;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-
+      if (!sample || activeIdx >= word.motions.length) return null;
       const segs = word.motions[activeIdx].segs;
-      if (segs.length) {
-        if (supportsPath2D) {
-          if (cachedActiveIdx !== activeIdx || cachedSegIdx !== sample.segIdx || !cachedPrefixPath) {
-            cachedActiveIdx = activeIdx;
-            cachedSegIdx = sample.segIdx;
-            const prefix = new Path2D();
-            prefix.moveTo(segs[0][0].x, segs[0][0].y);
-            for (let si = 0; si < sample.segIdx && si < segs.length; si++) {
-              const s = segs[si];
-              prefix.bezierCurveTo(s[1].x, s[1].y, s[2].x, s[2].y, s[3].x, s[3].y);
-            }
-            cachedPrefixPath = prefix;
-          }
-          const framePath = new Path2D(cachedPrefixPath);
-          if (sample.segIdx < segs.length && sample.segT > 0) {
-            const head = splitCubicHead(segs[sample.segIdx], sample.segT);
-            framePath.bezierCurveTo(head[1].x, head[1].y, head[2].x, head[2].y, head[3].x, head[3].y);
-          }
-          ctx.stroke(framePath);
-        } else {
-          ctx.beginPath();
-          ctx.moveTo(segs[0][0].x, segs[0][0].y);
-          for (let si = 0; si < sample.segIdx && si < segs.length; si++) {
-            const s = segs[si];
-            ctx.bezierCurveTo(s[1].x, s[1].y, s[2].x, s[2].y, s[3].x, s[3].y);
-          }
-          if (sample.segIdx < segs.length && sample.segT > 0) {
-            const head = splitCubicHead(segs[sample.segIdx], sample.segT);
-            ctx.bezierCurveTo(head[1].x, head[1].y, head[2].x, head[2].y, head[3].x, head[3].y);
-          }
-          ctx.stroke();
-        }
+      if (!segs.length || sample.segIdx >= segs.length) return null;
+
+      const head = splitCubicHead(segs[sample.segIdx], sample.segT);
+      if (sample.segT > 0) {
+        ctx.save();
+        ctx.setTransform(scale, 0, 0, scale, word.ox * scale, word.oy * scale);
+        ctx.globalAlpha = wordAlpha;
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = word.strokeW;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(head[0].x, head[0].y);
+        ctx.bezierCurveTo(head[1].x, head[1].y, head[2].x, head[2].y, head[3].x, head[3].y);
+        ctx.stroke();
+        ctx.restore();
       }
-      ctx.restore();
+      return { x: head[3].x + word.ox, y: head[3].y + word.oy };
     };
 
     const run = async () => {
       try {
         const hello = compileWord(HELLO_WORD);
         const namaste = compileWord(NAMASTE_WORD);
-        const helloGrad = makeGradient(hello.w);
-        const namasteGrad = makeGradient(namaste.w);
+        const helloGrad = makeGradient(ctx, hello.w);
+        const namasteGrad = makeGradient(ctx, namaste.w);
 
         type Segment = {
           dur: number;
@@ -630,12 +673,10 @@ export function Preloader() {
         ) => {
           const dotR = word.strokeW * 0.5 + 0.15;
           const first = word.motions[0];
-          // C1 Hermite glide with bounded control arc so dot stays comfortably centered
-          // above bottom baseline while matching first stroke entry tangent smoothly.
-          const vLen = Math.min(48, (first.startSpeed * T.rise) / 3);
+          const vLen = Math.min(54, (first.startSpeed * T.rise) / 3);
           const c1 = {
-            x: CENTER.x + (first.startX - CENTER.x) * 0.35,
-            y: Math.min(CENTER.y, first.startY) + 4,
+            x: CENTER.x + (first.startX - CENTER.x) * 0.36,
+            y: Math.min(CENTER.y, first.startY) + 2,
           };
           const c2 = {
             x: first.startX - first.startTx * vLen,
@@ -647,14 +688,14 @@ export function Preloader() {
             render: (_e, p) => {
               const k = easeOutCubic(p);
               clearCanvas();
-              drawDot(CENTER.x, CENTER.y, k, dotR, 0.72 + 0.28 * k);
+              drawDot(CENTER.x, CENTER.y, k, dotR, 0.7 + 0.3 * k);
             },
           });
 
           timeline.push({
             dur: T.rise,
             render: (_e, p) => {
-              const k = easeInOutCubic(p);
+              const k = easeGlideJoin(p);
               const m = 1 - k;
               const x =
                 m * m * m * CENTER.x +
@@ -674,10 +715,9 @@ export function Preloader() {
           timeline.push({
             dur: first.durMs,
             render: (_e, p) => {
-              const s = queryMotion(first, easeInOutSine(p));
-              const tipLocal = evalCubic(first.segs[s.segIdx], s.segT);
-              drawWord(word, grad, 0, s, 1);
-              drawDot(tipLocal.x + word.ox, tipLocal.y + word.oy, 1, dotR);
+              const s = queryMotion(first, easeFlow(p));
+              const tip = drawWord(word, grad, 0, s, 1);
+              drawDot(tip ? tip.x : s.x, tip ? tip.y : s.y, 1, dotR);
             },
           });
 
@@ -689,25 +729,29 @@ export function Preloader() {
             const prevY = lastY;
             const hopDist = Math.hypot(m.startX - prevX, m.startY - prevY);
             const hopDur = Math.min(T.hopMax, Math.max(T.hopMin, (hopDist / T.hopSpeed) * 1000));
+            const midX = (prevX + m.startX) * 0.5;
+            const midY = (prevY + m.startY) * 0.5 - Math.min(20, Math.max(10, hopDist * 0.14));
 
             timeline.push({
               dur: hopDur,
               render: (_e, p) => {
                 const k = easeInOutSine(p);
-                const arcY = Math.sin(Math.PI * p) * -12;
-                const alpha = 1 - 0.3 * Math.sin(Math.PI * p);
+                const u = 1 - k;
+                // Smooth quadratic Bezier lift instead of sharp linear+sine kick
+                const hx = u * u * prevX + 2 * u * k * midX + k * k * m.startX;
+                const hy = u * u * prevY + 2 * u * k * midY + k * k * m.startY;
+                const alpha = 1 - 0.24 * Math.sin(Math.PI * p);
                 drawWord(word, grad, i, null, 1);
-                drawDot(prevX + (m.startX - prevX) * k, prevY + (m.startY - prevY) * k + arcY, alpha, dotR);
+                drawDot(hx, hy, alpha, dotR);
               },
             });
 
             timeline.push({
               dur: m.durMs,
               render: (_e, p) => {
-                const s = queryMotion(m, easeInOutSine(p));
-                const tipLocal = evalCubic(m.segs[s.segIdx], s.segT);
-                drawWord(word, grad, i, s, 1);
-                drawDot(tipLocal.x + word.ox, tipLocal.y + word.oy, 1, dotR);
+                const s = queryMotion(m, easeFlow(p));
+                const tip = drawWord(word, grad, i, s, 1);
+                drawDot(tip ? tip.x : s.x, tip ? tip.y : s.y, 1, dotR);
               },
             });
 
@@ -723,7 +767,7 @@ export function Preloader() {
             render: (_e, p) => {
               const k = easeInOutSine(p);
               drawWord(word, grad, word.motions.length, null, 1);
-              drawDot(endX, endY, 1, dotR, 1 - 0.1 * k);
+              drawDot(endX, endY, 1, dotR, 1 - 0.08 * k);
             },
           });
 
@@ -733,7 +777,7 @@ export function Preloader() {
               render: (_e, p) => {
                 const k = easeInOutSine(p);
                 drawWord(word, grad, word.motions.length, null, 1 - k);
-                drawDot(endX, endY, Math.max(0, 1 - k * 1.35), dotR, 0.9 - 0.25 * k);
+                drawDot(endX, endY, Math.max(0, 1 - k * 1.25), dotR, 0.92 - 0.22 * k);
               },
             });
             timeline.push({
@@ -746,7 +790,7 @@ export function Preloader() {
               render: (_e, p) => {
                 const k = easeOutCubic(p);
                 drawWord(word, grad, word.motions.length, null, 1);
-                drawDot(endX, endY, 1 - k, dotR, 0.9 - 0.45 * k);
+                drawDot(endX, endY, 1 - k, dotR, 0.92 - 0.42 * k);
               },
             });
           }
@@ -763,11 +807,9 @@ export function Preloader() {
         }
 
         clearCanvas();
-        // Pre-warm both words' offscreen bitmaps + Path2D caches across two idle frames before tick 0
-        // so switching from "hello" to "namaste" allocates zero paths mid-stroke.
-        drawWord(namaste, namasteGrad, 0, namaste.motions[0].samples[0], 0.02);
-        drawWord(hello, helloGrad, 0, hello.motions[0].samples[0], 0.02);
-        clearCanvas();
+        // Pre-allocate BOTH words' independent bake canvases before frame 0
+        getBake(hello, 0, 0);
+        getBake(namaste, 0, 0);
         await new Promise<void>((r) =>
           requestAnimationFrame(() => requestAnimationFrame(() => r()))
         );

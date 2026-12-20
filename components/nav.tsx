@@ -4,9 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, m, useScroll } from "framer-motion";
 import { NavLiquidGlass } from "@/components/nav-liquid-glass";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { SoundToggle } from "@/components/sound-toggle";
 import { SpotifyBrand } from "@/components/spotify-now";
-import { playGlassTick } from "@/lib/sound";
 
 const links = [
   { href: "#projects", label: "Projects" },
@@ -134,7 +132,6 @@ export function Nav() {
     href: string
   ) => {
     e.preventDefault();
-    playGlassTick();
     setMobileMenuOpen(false);
 
     const targetId = href.replace("#", "");
@@ -208,7 +205,7 @@ export function Nav() {
               }}
               className={`lg-glass-pill relative z-20 flex items-center gap-0.5 rounded-full px-1 py-0.5 ${
                 webglGlass
-                  ? "border border-transparent bg-transparent"
+                  ? "lg-glass-pill-live border border-transparent"
                   : "border border-line/70 bg-panel/75 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.35)] backdrop-blur-md"
               }`}
             >
@@ -268,9 +265,9 @@ export function Nav() {
                 data-glass-pill="resume"
                 onMouseEnter={() => setHoveredPillKind("resume")}
                 onMouseLeave={() => setHoveredPillKind((k) => (k === "resume" ? null : k))}
-                className={`lg-glass-pill group inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium text-ink transition-all active:scale-95 ${
+                className={`lg-glass-pill group inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium text-ink transition-transform active:scale-95 ${
                   webglGlass
-                    ? "border border-transparent bg-transparent"
+                    ? "lg-glass-pill-live border border-transparent"
                     : "border border-line bg-panel/70 hover:border-accent backdrop-blur-md"
                 }`}
               >
@@ -298,25 +295,17 @@ export function Nav() {
                 onMouseLeave={() => setHoveredPillKind((k) => (k === "cmdk" ? null : k))}
                 className={`lg-glass-pill hidden items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] text-ink/80 transition-colors hover:text-ink lg:flex ${
                   webglGlass
-                    ? "border border-transparent bg-transparent"
+                    ? "lg-glass-pill-live border border-transparent"
                     : "border border-line bg-panel/70 hover:border-accent/50 backdrop-blur-md"
                 }`}
               >
                 ⌘K
               </button>
               <div
-                data-glass-pill="sound"
-                onMouseEnter={() => setHoveredPillKind("sound")}
-                onMouseLeave={() => setHoveredPillKind((k) => (k === "sound" ? null : k))}
-                className="rounded-full"
-              >
-                <SoundToggle glassBacked={webglGlass} />
-              </div>
-              <div
                 data-glass-pill="theme"
                 onMouseEnter={() => setHoveredPillKind("theme")}
                 onMouseLeave={() => setHoveredPillKind((k) => (k === "theme" ? null : k))}
-                className="rounded-full"
+                className={`rounded-full ${webglGlass ? "lg-glass-pill-live" : ""}`}
               >
                 <ThemeToggle glassBacked={webglGlass} />
               </div>
@@ -333,14 +322,14 @@ export function Nav() {
               data-glass-pill="resume"
               className={`lg-glass-pill flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-ink transition-colors active:scale-95 ${
                 webglGlass
-                  ? "border border-transparent bg-transparent"
+                  ? "lg-glass-pill-live border border-transparent"
                   : "border border-line bg-panel/80 hover:border-accent/40 backdrop-blur-md"
               }`}
             >
               <span>Resume</span>
               <span className="text-[10px] text-ink/75">↗</span>
             </a>
-            <div data-glass-pill="theme" className="rounded-full">
+            <div data-glass-pill="theme" className={`rounded-full ${webglGlass ? "lg-glass-pill-live" : ""}`}>
               <ThemeToggle glassBacked={webglGlass} id="themeToggleMobile" />
             </div>
             <button
@@ -351,7 +340,7 @@ export function Nav() {
               data-glass-pill="menu"
               className={`lg-glass-pill flex size-8 items-center justify-center rounded-full text-ink transition-colors active:scale-95 ${
                 webglGlass
-                  ? "border border-transparent bg-transparent"
+                  ? "lg-glass-pill-live border border-transparent"
                   : "border border-line bg-panel/80 hover:border-accent/40 backdrop-blur-md"
               }`}
             >
@@ -413,9 +402,6 @@ export function Nav() {
                   </span>
                   <span className="text-xs font-mono text-accent/70">PDF</span>
                 </a>
-                <div className="mt-1 border-t border-line/60 pt-1">
-                  <SoundToggle showLabel />
-                </div>
               </nav>
             </m.div>
           )}

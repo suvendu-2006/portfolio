@@ -81,8 +81,8 @@ function drawSkyMediaToStrip(
     ? skyEl.querySelector<HTMLImageElement>(".sky__day img.sky__poster")
     : skyEl.querySelector<HTMLImageElement>(`${scopeSelector} > img.sky__poster`);
 
-  // Always prefer the static sky poster (same sky/aurora palette at 0ms GPU->CPU readback cost);
-  // fall back to video only while poster is still decoding.
+  // Always prefer the static sky poster (same palette at 0ms GPU->CPU readback cost so
+  // scrolling/hovering never stalls on a live video frame readback); fall back to video only while decoding.
   const usePoster = Boolean(poster && poster.complete && poster.naturalWidth > 0);
   const useVideo = !usePoster && Boolean(video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0);
   const source: CanvasImageSource | null = usePoster ? poster : useVideo ? video : null;

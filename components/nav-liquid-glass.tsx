@@ -59,7 +59,6 @@ uniform vec2 uPointer;             // pointer in container CSS px
 uniform float uPointerInside;      // 0..1
 uniform float uTilt;               // -0.5..0.5 subtle light shift
 uniform float uIsLight;            // 1.0 = Light theme, 0.0 = Dark theme
-uniform float uMeanLuma;           // overall sampled backdrop luma 0..1
 
 in vec2 vUv;
 out vec4 fragColor;
@@ -194,43 +193,55 @@ void main() {
     float restingAlpha;
 
     if (uIsLight > 0.5) {
-      // APPLE HIG LIGHT LIQUID GLASS:
-      // Crystal-clear water center over bright sky (luma ~ 0.78), smoothly raising frosted density ONLY over dark cards
-      vec3 vividBg = boostChroma(sampledBg, 1.44);
+      // APPLE HIG LIGHT LIQUID GLASS OVERLAY (composites ABOVE live CSS backdrop-filter pills):
+      // Crystal-clear center so icons/text stay razor-sharp; bent sky/card color + crisp white Fresnel rim on the bevel.
       float darkCardBoost = smoothstep(0.55, 0.06, localLuma);
-      float whiteFloor = mix(0.24, 0.84, darkCardBoost);
-      vec3 frostedCrystal = mix(vividBg, vec3(0.988, 0.994, 1.0), mix(whiteFloor, whiteFloor * 0.72, rimCurve));
-      frostedCrystal += vec3(1.0) * (topBounce * 0.11);
+      float domeSheen = smoothstep(0.18, -0.95, clamp(rel.y / max(1.0, pRect.w), -1.0, 1.0)) * 0.14;
+      float prismPhase = dot(n, normalize(vec2(0.8, -0.6))) * 0.5 + 0.5;
+      vec3 prismCool = vec3(0.32, 0.74, 0.98);
+      vec3 prismWarm = vec3(0.82, 0.62, 0.96);
+      vec3 prismEdge = mix(prismWarm, prismCool, smoothstep(0.18, 0.82, prismPhase));
 
-      // Delicate crystal-mint rim tint on primary CTA (See Resume) while keeping interior bright for dark-ink legibility
-      vec3 ctaTintCore = vec3(0.88, 0.98, 0.96);
-      frostedCrystal = mix(frostedCrystal, ctaTintCore, minTint * (0.08 + 0.24 * minInteract));
+      vec3 rimHue = mix(boostChroma(rimChroma, 1.50), prismEdge, 0.42 + 0.18 * minInteract);
+      rimHue = mix(rimHue, vec3(0.16, 0.76, 0.66), minTint * (0.14 + 0.22 * minInteract));
 
-      // Intense bent sky/card color concentrated along outer bevel + crisp pure-white Fresnel specular rim
-      vec3 rimHue = mix(boostChroma(rimChroma, 1.60), vec3(0.95, 0.98, 1.0), darkCardBoost * 0.32);
-      rimHue = mix(rimHue, vec3(0.16, 0.76, 0.66), minTint * (0.14 + 0.28 * minInteract));
-      restingGlass = mix(frostedCrystal, rimHue, rimCurve * 0.56);
+      restingGlass = vec3(1.0) * domeSheen;
+      restingGlass = mix(restingGlass, rimHue, rimCurve * 0.62);
       restingGlass += vec3(1.0) * (ptrGlow * 0.22);
-      restingGlass = mix(restingGlass, vec3(1.0), clamp(specRim * 0.86, 0.0, 0.94));
-      restingAlpha = clamp(mix(0.42, 0.88, darkCardBoost) + rimCurve * 0.16 + specRim * 0.26, 0.0, 0.96);
+      restingGlass = mix(restingGlass, vec3(1.0), clamp(specRim * 0.94, 0.0, 0.96));
+      restingAlpha = clamp(mix(0.05, 0.18, darkCardBoost) + domeSheen * 0.35 + rimCurve * 0.40 + specRim * 0.78, 0.0, 0.94);
     } else {
-      // APPLE HIG DARK LIQUID GLASS ("On dark background"):
-      // Distinct smoked translucent glass lifted cleanly above #0a0a0b + visible emerald/teal aurora edge refraction + crisp silver rim
-      vec3 vividAurora = boostChroma(sampledBg, 1.50);
-      float brightCardClamp = smoothstep(0.25, 0.85, localLuma);
-      float darkCeiling = mix(0.46, 0.88, brightCardClamp);
-      vec3 auroraLifted = vividAurora * mix(1.65, 0.52, brightCardClamp) + vec3(0.03, 0.055, 0.052) * (1.0 - brightCardClamp);
-      vec3 smokedGlass = mix(auroraLifted, vec3(0.148, 0.168, 0.212), mix(darkCeiling, darkCeiling * 0.72, rimCurve));
-      smokedGlass += vec3(0.90, 0.96, 1.0) * (topBounce * 0.13);
+      // TRUE 3D APPLE DARK LIQUID GLASS OVERLAY (composites ABOVE live CSS backdrop-filter pills):
+      // Crystal-clear interior so live blurred video & crisp white icons show through cleanly.
+      // Thick convex bevel rim + directional Fresnel highlight + subtle chromatic prism edge dispersion
+      // + concave inner depth shadow make every pill unmistakably read as curved glass even over pure black.
+      float innerDepthShadow = smoothstep(5.5, 1.4, -minSdf) * smoothstep(0.0, 1.6, -minSdf);
+      float domeSheen = smoothstep(0.15, -0.95, clamp(rel.y / max(1.0, pRect.w), -1.0, 1.0)) * 0.14;
 
-      vec3 accentHue = vec3(0.37, 0.76, 0.68);
-      smokedGlass = mix(smokedGlass, accentHue, minTint * (0.12 + 0.20 * minInteract));
+      // Directional spectral prism dispersion strictly inside the curved glass edge (cyan ↔ pearl ↔ soft violet/rose)
+      float prismPhase = dot(n, normalize(vec2(0.8, -0.6))) * 0.5 + 0.5;
+      vec3 prismCool = vec3(0.46, 0.84, 1.0);   // icy sky-cyan refraction
+      vec3 prismWarm = vec3(0.88, 0.62, 0.96);  // soft pearl-violet dispersion
+      vec3 prismEdge = mix(prismWarm, prismCool, smoothstep(0.18, 0.82, prismPhase));
 
-      vec3 rimAurora = mix(boostChroma(rimChroma, 1.55) * mix(1.78, 0.58, brightCardClamp), vec3(0.24, 0.72, 0.64), minTint * 0.25);
-      restingGlass = mix(smokedGlass, rimAurora, rimCurve * 0.56);
-      restingGlass += vec3(0.90, 0.98, 1.0) * (ptrGlow * 0.20);
-      restingGlass = mix(restingGlass, vec3(0.97, 0.99, 1.0), clamp(specRim * 0.78, 0.0, 0.90));
-      restingAlpha = clamp(mix(0.64, 0.90, brightCardClamp) + rimCurve * 0.18 + specRim * 0.26, 0.0, 0.96);
+      vec3 realRefract = boostChroma(rimChroma, 1.18) * 0.85;
+      vec3 bevelColor = mix(realRefract, prismEdge, 0.58 + 0.24 * minInteract);
+
+      // Build glass overlay color & alpha: clear in center, rich curved optics on outer 8.5px bevel
+      restingGlass = vec3(0.95, 0.98, 1.0) * domeSheen;
+      restingGlass = mix(restingGlass, vec3(0.02, 0.03, 0.05), innerDepthShadow * 0.28);
+      restingGlass = mix(restingGlass, bevelColor, rimCurve * 0.72);
+      restingGlass += vec3(0.94, 0.98, 1.0) * (ptrGlow * 0.24);
+      restingGlass = mix(restingGlass, vec3(1.0), clamp(specRim * 0.94, 0.0, 0.96));
+
+      // Truly transparent center — zero solid fill blocking the live blurred content behind
+      float brightCardClamp = smoothstep(0.38, 0.88, localLuma);
+      float centerAlpha = mix(0.0, 0.22, brightCardClamp) + domeSheen * 0.28 + ptrGlow * 0.18;
+      restingAlpha = clamp(
+        centerAlpha + innerDepthShadow * 0.16 + rimCurve * 0.36 + specRim * 0.78,
+        0.0,
+        0.92
+      );
     }
 
     outRgb = mix(outRgb, restingGlass, mask);
@@ -296,25 +307,33 @@ void main() {
       // Crystal-clear elevated lens in Light Mode (water transparency + intense sky-blue/emerald rim + crisp white rim)
       vec3 vividRim = boostChroma(prismScene, 1.62);
       float darkCardBoost = smoothstep(0.55, 0.06, activeLocalLuma);
-      float clearWhiteFloor = mix(0.32, 0.86, darkCardBoost);
-      vec3 baseClear = mix(boostChroma(clearScene, 1.32), vec3(1.0), clearWhiteFloor + topBounce * 0.14);
-      lensBody = mix(baseClear, mix(vividRim, vec3(0.96, 0.985, 1.0), darkCardBoost * 0.28), rimCurve * 0.74);
+      float clearWhiteFloor = mix(0.12, 0.42, darkCardBoost);
+      vec3 baseClear = mix(boostChroma(clearScene, 1.24), vec3(1.0), clearWhiteFloor + topBounce * 0.12);
+      lensBody = mix(baseClear, mix(vividRim, vec3(0.96, 0.985, 1.0), darkCardBoost * 0.22), rimCurve * 0.68);
       lensBody += vec3(1.0) * ptrSheen;
       float spec = fineRim * (primaryArc * 0.98 + oppArc * 0.66) + innerSpec * primaryArc;
       lensBody = mix(lensBody, vec3(1.0), clamp(spec, 0.0, 0.96));
-      lensAlpha = clamp(mix(0.58, 0.92, darkCardBoost) + rimCurve * 0.22 + spec * 0.18, 0.0, 0.98);
+      lensAlpha = clamp(mix(0.18, 0.52, darkCardBoost) + rimCurve * 0.28 + spec * 0.62, 0.0, 0.94);
     } else {
-      // Elevated frosted silver-obsidian crystal lens in Dark Mode (matches Apple Dark Tab Bar active capsule)
-      vec3 vividRim = boostChroma(prismScene, 1.62);
-      float brightCardClamp = smoothstep(0.25, 0.85, activeLocalLuma);
-      float darkLensCeiling = mix(0.48, 0.88, brightCardClamp);
-      vec3 auroraLensGlow = vividRim * mix(1.55, 0.58, brightCardClamp) + vec3(0.04, 0.075, 0.07) * (1.0 - brightCardClamp);
-      vec3 baseDarkClear = mix(auroraLensGlow, vec3(0.23, 0.26, 0.32), darkLensCeiling - rimCurve * 0.16) + vec3(topBounce * 0.15);
-      lensBody = mix(baseDarkClear, vividRim * mix(1.72, 0.62, brightCardClamp), rimCurve * 0.64);
-      lensBody += vec3(0.90, 0.98, 1.0) * ptrSheen;
-      float spec = fineRim * (primaryArc * 0.96 + oppArc * 0.68) + innerSpec * primaryArc;
-      lensBody = mix(lensBody, vec3(0.98, 0.995, 1.0), clamp(spec * 0.90, 0.0, 0.95));
-      lensAlpha = clamp(mix(0.72, 0.94, brightCardClamp) + rimCurve * 0.20 + spec * 0.16, 0.0, 0.98);
+      // Raised 3D Liquid Glass sliding droplet lens in Dark Mode:
+      // Clear optical body + luminous top dome + crisp dual Fresnel rim + spectral prism bevel
+      float brightCardClamp = smoothstep(0.32, 0.85, activeLocalLuma);
+      float lensDome = smoothstep(0.20, -0.95, clamp(rel.y / max(1.0, uActivePill.w), -1.0, 1.0));
+      float innerRim = smoothstep(4.8, 1.1, -activeSdf) * smoothstep(0.0, 1.5, -activeSdf);
+
+      float prismPhase = dot(n, normalize(vec2(0.8, -0.6))) * 0.5 + 0.5;
+      vec3 prismCool = vec3(0.50, 0.88, 1.0);
+      vec3 prismWarm = vec3(0.92, 0.66, 0.98);
+      vec3 prismBevel = mix(prismWarm, prismCool, smoothstep(0.18, 0.82, prismPhase));
+
+      vec3 realTint = boostChroma(prismScene, 1.24) * mix(0.95, 0.58, brightCardClamp);
+      vec3 baseGlass = mix(realTint, vec3(0.92, 0.95, 1.0), 0.12 + lensDome * 0.20);
+      lensBody = mix(baseGlass, prismBevel, rimCurve * 0.66);
+      lensBody = mix(lensBody, vec3(0.02, 0.03, 0.06), innerRim * 0.22);
+      lensBody += vec3(0.94, 0.98, 1.0) * ptrSheen;
+      float spec = fineRim * (primaryArc * 1.0 + oppArc * 0.74) + innerSpec * primaryArc * 1.15;
+      lensBody = mix(lensBody, vec3(1.0), clamp(spec, 0.0, 0.97));
+      lensAlpha = clamp(mix(0.10, 0.42, brightCardClamp) + lensDome * 0.10 + rimCurve * 0.32 + spec * 0.72, 0.0, 0.92);
     }
 
     // Refracted & magnified label composite inside the moving droplet
@@ -536,18 +555,30 @@ export function NavLiquidGlass({
   const instantHoverKeyRef = useRef<string | null>(null);
   const layoutRef = useRef<CachedLayout | null>(null);
   const dirtySceneRef = useRef(true);
+  const lastSceneCaptureRef = useRef(0);
+  const sceneSnapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastHeroOnlyRef = useRef<boolean | null>(null);
+  const prevHiddenRef = useRef(headerHidden);
   const dirtyLayoutRef = useRef(true);
   const dirtyTextRef = useRef(true);
   const wakeLoopRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     dirtySceneRef.current = true;
+    lastSceneCaptureRef.current = 0;
+    lastHeroOnlyRef.current = null;
     dirtyTextRef.current = true;
     wakeLoopRef.current?.();
   }, [isLight]);
 
   useEffect(() => {
-    if (!headerHidden) dirtySceneRef.current = true;
+    // Only re-capture backdrop when header transitions from hidden -> visible,
+    // NOT on every link/pill hover (hovering never changes pixels behind the header).
+    if (prevHiddenRef.current && !headerHidden) {
+      dirtySceneRef.current = true;
+      lastSceneCaptureRef.current = 0;
+    }
+    prevHiddenRef.current = headerHidden;
     wakeLoopRef.current?.();
   }, [pillBox, focusedKey, hovered, hoveredPillKind, headerHidden]);
 
@@ -633,11 +664,30 @@ export function NavLiquidGlass({
       }
     };
     const markScrollDirty = () => {
-      dirtySceneRef.current = true;
-      wakeLoopRef.current?.();
+      if (stateRef.current.headerHidden) return;
+      const now = performance.now();
+      const skyEl = document.querySelector<HTMLElement>(".sky");
+      const heroOnly = Boolean(skyEl && skyEl.getBoundingClientRect().bottom > 84);
+      if (heroOnly && lastHeroOnlyRef.current === true) {
+        return;
+      }
+      if (now - lastSceneCaptureRef.current >= 65 || heroOnly !== lastHeroOnlyRef.current) {
+        dirtySceneRef.current = true;
+        wakeLoopRef.current?.();
+      }
+      if (sceneSnapTimerRef.current) clearTimeout(sceneSnapTimerRef.current);
+      sceneSnapTimerRef.current = setTimeout(() => {
+        sceneSnapTimerRef.current = null;
+        if (!stateRef.current.headerHidden) {
+          dirtySceneRef.current = true;
+          wakeLoopRef.current?.();
+        }
+      }, 90);
     };
     const markResizeDirty = () => {
       dirtySceneRef.current = true;
+      lastSceneCaptureRef.current = 0;
+      lastHeroOnlyRef.current = null;
       dirtyLayoutRef.current = true;
       dirtyTextRef.current = true;
       wakeLoopRef.current?.();
@@ -657,6 +707,10 @@ export function NavLiquidGlass({
       window.removeEventListener("scroll", markScrollDirty);
       window.removeEventListener("resize", markResizeDirty);
       window.removeEventListener("load", markResizeDirty);
+      if (sceneSnapTimerRef.current) {
+        clearTimeout(sceneSnapTimerRef.current);
+        sceneSnapTimerRef.current = null;
+      }
     };
   }, [containerRef]);
 
@@ -741,7 +795,6 @@ export function NavLiquidGlass({
       uPointerInside: gl.getUniformLocation(prog, "uPointerInside"),
       uTilt: gl.getUniformLocation(prog, "uTilt"),
       uIsLight: gl.getUniformLocation(prog, "uIsLight"),
-      uMeanLuma: gl.getUniformLocation(prog, "uMeanLuma"),
     };
 
     const makeTex = () => {
@@ -804,7 +857,6 @@ export function NavLiquidGlass({
       interact: 0,
       tilt: 0,
       alpha: 0,
-      luma: 0.2,
       ptrInside: 0,
       init: false,
     };
@@ -812,7 +864,6 @@ export function NavLiquidGlass({
     let raf = 0;
     let framePeriodMs = 8.33;
     let prev = performance.now();
-    let sampleInfo = { meanLuma: 0.2, bandLuma: [0.2, 0.2, 0.2] as [number, number, number], isDynamic: false };
     let sceneTexUploaded = false;
     let lastTextLight: boolean | null = null;
 
@@ -849,12 +900,19 @@ export function NavLiquidGlass({
       const layout = layoutRef.current;
 
       if (dirtySceneRef.current || !sceneTexUploaded) {
-        sampleInfo = capturer.capture(headerEl, lightMode, true);
+        const skyEl = document.querySelector<HTMLElement>(".sky");
+        lastHeroOnlyRef.current = Boolean(skyEl && skyEl.getBoundingClientRect().bottom > 84);
+        capturer.capture(headerEl, lightMode, false);
         dirtySceneRef.current = false;
+        lastSceneCaptureRef.current = now;
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, sceneTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, capturer.canvas);
-        sceneTexUploaded = true;
+        if (!sceneTexUploaded) {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, capturer.canvas);
+          sceneTexUploaded = true;
+        } else {
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, capturer.canvas);
+        }
       }
 
       const instantKey = instantHoverKeyRef.current;
@@ -867,7 +925,6 @@ export function NavLiquidGlass({
       const targetInteract = isHov || isGliding ? 1 : 0;
 
       spring.interact += (targetInteract - spring.interact) * (1 - Math.exp(-16 * dt));
-      spring.luma += (sampleInfo.meanLuma - spring.luma) * (1 - Math.exp(-12 * dt));
       spring.tilt += (pointerRef.current.tilt - spring.tilt) * (1 - Math.exp(-14 * dt));
       spring.ptrInside += (pointerRef.current.inside - spring.ptrInside) * (1 - Math.exp(-16 * dt));
 
@@ -987,7 +1044,6 @@ export function NavLiquidGlass({
       gl.uniform1f(loc.uPointerInside, spring.ptrInside);
       gl.uniform1f(loc.uTilt, spring.tilt);
       gl.uniform1f(loc.uIsLight, lightMode ? 1 : 0);
-      gl.uniform1f(loc.uMeanLuma, spring.luma);
 
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1004,12 +1060,10 @@ export function NavLiquidGlass({
         Math.abs(spring.interact - targetInteract) > 0.008 ||
         Math.abs(spring.tilt - pointerRef.current.tilt) > 0.005 ||
         Math.abs(spring.ptrInside - pointerRef.current.inside) > 0.008 ||
-        Math.abs(spring.luma - sampleInfo.meanLuma) > 0.005 ||
         hoverStillMoving;
 
       if (
         springMoving ||
-        pointerRef.current.inside > 0.5 ||
         dirtySceneRef.current ||
         dirtyLayoutRef.current ||
         dirtyTextRef.current
@@ -1039,6 +1093,7 @@ export function NavLiquidGlass({
     };
     const onContextRestored = () => {
       disposed = false;
+      sceneTexUploaded = false;
       dirtySceneRef.current = true;
       dirtyLayoutRef.current = true;
       dirtyTextRef.current = true;
@@ -1089,7 +1144,7 @@ export function NavLiquidGlass({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none absolute top-0 left-0 z-10"
+      className="pointer-events-none absolute top-0 left-0 z-[25]"
     />
   );
 }

@@ -12,7 +12,6 @@ import { Scramble } from "@/components/scramble";
 import { DrawLine } from "@/components/draw-line";
 import { FadeImage } from "@/components/fade-image";
 import { ReceiptLens } from "@/components/receipt-lens";
-import { playLensHover } from "@/lib/sound";
 
 const statusStyle: Record<Project["status"], string> = {
   live: "border-accent/40 text-accent",
@@ -86,7 +85,6 @@ export function Projects() {
               <button
                 type="button"
                 onClick={() => {
-                  playLensHover();
                   setOpen(project);
                 }}
                 onMouseMove={(e) => {
