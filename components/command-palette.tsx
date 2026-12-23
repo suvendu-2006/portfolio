@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { githubUser, email } from "@/data/content";
+import { toggleSnow } from "@/lib/snow";
 
 interface Item {
   label: string;
@@ -38,6 +39,14 @@ function SunIcon() {
     <svg viewBox="0 0 24 24" className={ico} aria-hidden="true" {...stroke}>
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </svg>
+  );
+}
+function SnowflakeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className={ico} aria-hidden="true" {...stroke}>
+      <path d="M12 2.5v19M3.77 7.25l16.46 9.5M20.23 7.25l-16.46 9.5" />
+      <path d="M9.7 4.7L12 7l2.3-2.3M9.7 19.3L12 17l2.3 2.3" />
     </svg>
   );
 }
@@ -139,6 +148,15 @@ export function CommandPalette() {
                 clientY: 28,
               })
             );
+            setOpen(false);
+          },
+        },
+        {
+          label: "Toggle winter snow",
+          hint: "on / off",
+          icon: <SnowflakeIcon />,
+          run: () => {
+            toggleSnow();
             setOpen(false);
           },
         },

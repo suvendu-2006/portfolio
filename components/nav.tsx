@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, m, useScroll } from "framer-motion";
 import { NavLiquidGlass } from "@/components/nav-liquid-glass";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { SnowToggle } from "@/components/snow-toggle";
 import { SpotifyBrand } from "@/components/spotify-now";
 
 const links = [
@@ -302,6 +303,14 @@ export function Nav() {
                 ⌘K
               </button>
               <div
+                data-glass-pill="snow"
+                onMouseEnter={() => setHoveredPillKind("snow")}
+                onMouseLeave={() => setHoveredPillKind((k) => (k === "snow" ? null : k))}
+                className={`rounded-full ${webglGlass ? "lg-glass-pill-live" : ""}`}
+              >
+                <SnowToggle glassBacked={webglGlass} />
+              </div>
+              <div
                 data-glass-pill="theme"
                 onMouseEnter={() => setHoveredPillKind("theme")}
                 onMouseLeave={() => setHoveredPillKind((k) => (k === "theme" ? null : k))}
@@ -402,6 +411,9 @@ export function Nav() {
                   </span>
                   <span className="text-xs font-mono text-accent/70">PDF</span>
                 </a>
+                <div className="mt-1 border-t border-line/60 pt-1">
+                  <SnowToggle showLabel />
+                </div>
               </nav>
             </m.div>
           )}

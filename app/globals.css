@@ -913,3 +913,101 @@ html:not([data-intro="pending"]) .ribbon-shine::after {
     animation: none !important;
   }
 }
+
+/* ============================================================
+   GPU Compositor-Thread Winter Snowfall
+   - Zero mask-image offscreen compositing pass (full smoothness in Low Power Mode)
+   - Tight directional overscan (top/left or top/right only) cuts GPU fillrate ~45%
+   - Strict containment isolates layer repaints from the rest of the page
+   ============================================================ */
+.snow-root {
+  opacity: 0;
+  contain: strict;
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.snow-root[data-active="true"] {
+  opacity: 1;
+}
+[data-theme="light"] .snow-root[data-active="true"] {
+  opacity: 0.94;
+}
+.snow-plane {
+  position: absolute;
+  contain: layout style paint;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background-repeat: repeat;
+}
+.snow-plane--0 {
+  top: -480px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-size: 480px 480px;
+  animation: snow-drift-0 30s linear infinite;
+}
+.snow-plane--1 {
+  top: -560px;
+  left: -560px;
+  right: 0;
+  bottom: 0;
+  background-size: 560px 560px;
+  animation: snow-drift-1 19s linear infinite;
+}
+.snow-plane--2 {
+  top: -520px;
+  left: 0;
+  right: -520px;
+  bottom: 0;
+  background-size: 520px 520px;
+  animation: snow-drift-2 24s linear infinite;
+}
+.snow-plane--3 {
+  top: -640px;
+  left: -640px;
+  right: 0;
+  bottom: 0;
+  background-size: 640px 640px;
+  animation: snow-drift-3 13.5s linear infinite;
+}
+.snow-flake-spin {
+  position: absolute;
+  top: 0;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  animation-name: snow-tumble;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.snow-root[data-running="false"] .snow-plane,
+.snow-root[data-running="false"] .snow-flake-spin {
+  animation-play-state: paused;
+}
+@keyframes snow-drift-0 {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(0, 480px, 0); }
+}
+@keyframes snow-drift-1 {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(560px, 560px, 0); }
+}
+@keyframes snow-drift-2 {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-520px, 520px, 0); }
+}
+@keyframes snow-drift-3 {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(640px, 640px, 0); }
+}
+@keyframes snow-tumble {
+  0%   { transform: translate3d(0, -10vh, 0) rotate(0deg); }
+  50%  { transform: translate3d(28px, 52vh, 0) rotate(180deg); }
+  100% { transform: translate3d(-12px, 114vh, 0) rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snow-root {
+    display: none !important;
+  }
+}

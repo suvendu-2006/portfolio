@@ -6,6 +6,7 @@ import { Preloader } from "@/components/preloader";
 import { Terminal } from "@/components/terminal";
 import { CommandPalette } from "@/components/command-palette";
 import { Nav } from "@/components/nav";
+import { Snowfall } from "@/components/snowfall";
 import { site, socials } from "@/data/content";
 
 const display = Bricolage_Grotesque({
@@ -111,6 +112,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Preloader />
         <Terminal />
         <CommandPalette />
+        <Snowfall />
         <Providers>
           <Nav />
           {children}
