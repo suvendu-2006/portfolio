@@ -23,9 +23,9 @@ const REDIS_RP_AT_KEY = "shuv:spotify:rp_checked_at";
 const REDIS_TOKEN_KEY = "shuv:spotify:oauth";
 const LOCAL_LAST_FILE = path.join(os.tmpdir(), "shuv-spotify-last.json");
 
-const PLAYING_CACHE_MS = 1000;
-const IDLE_CACHE_MS = 2000;
-const FRESH_MIN_AGE_MS = 600;
+const PLAYING_CACHE_MS = 2500;
+const IDLE_CACHE_MS = 4000;
+const FRESH_MIN_AGE_MS = 1200;
 const RECENTLY_PLAYED_COOLDOWN_MS = 15_000;
 
 interface CachedOAuth {
@@ -237,10 +237,10 @@ async function readLastPersistedTrack(): Promise<TrackResponse | null> {
 }
 
 /**
- * Fast abort timeout + 1 retry on network error so transient blips fail over cleanly
- * without cutting off slow cold TLS connects prematurely.
+ * Bounded timeout so a slow/dropped socket fails over in ~3.5s instead of stalling
+ * the client poll loop for 30-40s. Retries once only on transient non-abort errors.
  */
-async function spotifyFetch(url: string, init: RequestInit = {}, timeoutMs = 8000): Promise<Response> {
+async function spotifyFetch(url: string, init: RequestInit = {}, timeoutMs = 3500): Promise<Response> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     const ctrl = new AbortController();
@@ -252,6 +252,7 @@ async function spotifyFetch(url: string, init: RequestInit = {}, timeoutMs = 800
     } catch (err) {
       clearTimeout(t);
       lastErr = err;
+      if (err instanceof Error && err.name === "AbortError") break;
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error("spotify fetch failed");
@@ -276,7 +277,7 @@ async function getAccessToken(
         refresh_token: refreshToken,
       }),
     },
-    10000
+    4500
   );
   if (!res.ok) throw new Error("token refresh failed: " + res.status);
   const data = await res.json();
@@ -396,9 +397,12 @@ async function refreshFromUpstream(
 
     if (playingRes.status === 429) {
       const retryHeader = playingRes.headers.get("retry-after");
-      const parsed = retryHeader ? parseInt(retryHeader, 10) : 60;
-      const retrySec = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 300) : 60;
+      const parsed = retryHeader ? parseInt(retryHeader, 10) : 15;
+      const retrySec = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 30) : 15;
       cpRetryUntil = Date.now() + retrySec * 1000;
+      // Return immediately instead of falling through to /recently-played (avoids a second 429
+      // and avoids overwriting the real playing track with stale idle state).
+      return lastKnownTrack || lastRecentlyPlayed || sharedLast || (await readLastPersistedTrack()) || EMPTY_TRACK;
     } else if (playingRes.status === 200) {
       const data = await playingRes.json().catch(() => null);
       if (data && data.item) {
@@ -469,8 +473,8 @@ async function refreshFromUpstream(
         }
       } else if (recentRes.status === 429) {
         const retryHeader = recentRes.headers.get("retry-after");
-        const parsed = retryHeader ? parseInt(retryHeader, 10) : 60;
-        const retrySec = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 300) : 60;
+        const parsed = retryHeader ? parseInt(retryHeader, 10) : 15;
+        const retrySec = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 30) : 15;
         rpRetryUntil = Date.now() + retrySec * 1000;
       }
     } catch (err) {
@@ -526,7 +530,8 @@ export async function GET(req: NextRequest) {
     const now = Date.now();
     const fresh = req.nextUrl.searchParams.get("fresh") === "1";
 
-    // 1. In-memory zero-hop micro-cache (1.5s playing, 2.5s idle, 0.8s on explicit focus/live wakeup)
+    // 1. In-memory zero-hop micro-cache (2.5s playing, 4s idle, 1.2s on explicit wakeup)
+    //    Balances snappy track changes against Spotify's rolling 30s rate limit.
     const cacheTtl = fresh
       ? FRESH_MIN_AGE_MS
       : cached.body?.playing

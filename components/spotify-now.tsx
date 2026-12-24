@@ -14,9 +14,10 @@ interface Track {
 }
 
 const STORAGE_KEY = "shuv_spotify_v2";
-const POLL_PLAYING_MS = 1200;
-const POLL_IDLE_MS = 2200;
-const FOCUS_DEBOUNCE_MS = 400;
+const POLL_PLAYING_MS = 3000;
+const POLL_IDLE_MS = 5000;
+const FETCH_TIMEOUT_MS = 4500;
+const FOCUS_DEBOUNCE_MS = 800;
 
 /** Preload & decode album art before rendering so title and avatar appear together with zero lag. */
 function preloadArt(url?: string, maxWaitMs = 140): Promise<boolean> {
@@ -94,12 +95,16 @@ export function SpotifyBrand() {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     lastPollRef.current = Date.now();
+    const ctrl = new AbortController();
+    const abortTimer = window.setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
     try {
       const qs = fresh ? `fresh=1&_t=${Date.now()}` : `_t=${Date.now()}`;
       const res = await fetch(`/api/spotify?${qs}`, {
         cache: "no-store",
         headers: { Pragma: "no-cache" },
+        signal: ctrl.signal,
       });
+      window.clearTimeout(abortTimer);
       if (res.status === 501 || !res.ok) {
         errStreakRef.current = Math.min(errStreakRef.current + 1, 3);
         return;
@@ -150,15 +155,17 @@ export function SpotifyBrand() {
       errStreakRef.current = Math.min(errStreakRef.current + 1, 3);
       /* preserve existing track on transient network blip */
     } finally {
+      window.clearTimeout(abortTimer);
       inFlightRef.current = false;
     }
   }, []);
 
   /**
-   * ULTRA-LOW-LATENCY ADAPTIVE POLLING STRATEGY:
-   * - Tab visible + playing: poll every 1.5s (plus exact track-end snap +200ms)
-   * - Tab visible + idle/paused: poll every 2.5s
-   * - Tab hidden/background: 0 polling (preserves battery & rate limits)
+   * RELIABLE LOW-LATENCY ADAPTIVE POLLING:
+   * - Tab visible + playing: poll every 3s (plus exact track-end snap +350ms)
+   * - Tab visible + idle/paused: poll every 5s
+   * - Hard 4.5s fetch timeout so a hung socket never stalls polling for 30-40s
+   * - Tab hidden/background: 0 polling (preserves battery & avoids Spotify 429s)
    * - Immediate `?fresh=1` sync on focus, visibility restore, or intro -> hero reveal
    */
   useEffect(() => {
@@ -172,11 +179,11 @@ export function SpotifyBrand() {
       const current = trackRef.current;
       let delay = current?.playing ? POLL_PLAYING_MS : POLL_IDLE_MS;
 
-      // Smart track transition snap: if nearing end of song, poll right at track completion (+200ms)
+      // Smart track transition snap: if nearing end of song, poll right at track completion (+350ms)
       if (current?.playing && current.durationMs && current.progressMs !== null && current.progressMs !== undefined) {
         const remaining = current.durationMs - current.progressMs;
         if (remaining > 200 && remaining < delay) {
-          delay = remaining + 200;
+          delay = remaining + 350;
         }
       }
       return delay;
