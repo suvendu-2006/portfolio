@@ -3,14 +3,24 @@
 /**
  * Shared winter snowfall state store.
  *
- * Always starts ON whenever the site is opened so every visit opens to winter snowfall,
- * even if the user stopped it during a previous visit. Visitors can still stop/restart
- * it immediately for the current session from the navbar, mobile menu, or ⌘K.
+ * Automatically activates every year from December 1 through February 15 (inclusive)
+ * of the following year (in the visitor's local calendar date). Outside that window,
+ * snowfall defaults OFF with zero CPU/texture overhead (still previewable via ⌘K).
+ *
+ * During winter, snowfall always starts ON on every fresh page open; visitors can
+ * stop/restart it for the current session from the navbar, mobile menu, or ⌘K.
  */
 const LEGACY_STORAGE_KEY = "shuv_snow_enabled";
 const EVENT_NAME = "shuv:snow-change";
 
-let memoryState = true;
+/** Returns true from December 1 through February 15 (inclusive) every year. */
+export function isWinterSeason(date: Date = new Date()): boolean {
+  const month = date.getMonth(); // 0 = Jan, 1 = Feb, ..., 11 = Dec
+  const day = date.getDate();    // 1..31
+  return month === 11 || month === 0 || (month === 1 && day <= 15);
+}
+
+let memoryState: boolean | null = null;
 let clearedLegacy = false;
 const listeners = new Set<(enabled: boolean) => void>();
 
@@ -26,6 +36,9 @@ function clearLegacyStorage(): void {
 
 export function isSnowEnabled(): boolean {
   clearLegacyStorage();
+  if (memoryState === null) {
+    memoryState = typeof window === "undefined" ? false : isWinterSeason();
+  }
   return memoryState;
 }
 

@@ -6,6 +6,7 @@ import { NavLiquidGlass } from "@/components/nav-liquid-glass";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SnowToggle } from "@/components/snow-toggle";
 import { SpotifyBrand } from "@/components/spotify-now";
+import { isSnowEnabled, isWinterSeason, subscribeSnow } from "@/lib/snow";
 
 const links = [
   { href: "#projects", label: "Projects" },
@@ -24,6 +25,7 @@ export function Nav() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [showSnowControl, setShowSnowControl] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
   const headerInnerRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -98,6 +100,21 @@ export function Nav() {
       window.removeEventListener("scroll", sync);
     };
   }, []);
+
+  // Show the winter snow toggle automatically from Dec 1 – Feb 15 every year,
+  // or outside that window if a visitor manually enables snow via ⌘K.
+  useEffect(() => {
+    const syncSnow = (enabled: boolean) => {
+      setShowSnowControl(isWinterSeason() || enabled);
+    };
+    syncSnow(isSnowEnabled());
+    return subscribeSnow(syncSnow);
+  }, []);
+
+  useEffect(() => {
+    // Re-measure WebGL Liquid Glass pill layout when the seasonal snow pill mounts/unmounts
+    window.dispatchEvent(new Event("resize"));
+  }, [showSnowControl]);
 
   const focusedNavKey = hoveredHref ?? (active ? `#${active}` : "");
 
@@ -302,14 +319,16 @@ export function Nav() {
               >
                 ⌘K
               </button>
-              <div
-                data-glass-pill="snow"
-                onMouseEnter={() => setHoveredPillKind("snow")}
-                onMouseLeave={() => setHoveredPillKind((k) => (k === "snow" ? null : k))}
-                className={`rounded-full ${webglGlass ? "lg-glass-pill-live" : ""}`}
-              >
-                <SnowToggle glassBacked={webglGlass} />
-              </div>
+              {showSnowControl && (
+                <div
+                  data-glass-pill="snow"
+                  onMouseEnter={() => setHoveredPillKind("snow")}
+                  onMouseLeave={() => setHoveredPillKind((k) => (k === "snow" ? null : k))}
+                  className={`rounded-full ${webglGlass ? "lg-glass-pill-live" : ""}`}
+                >
+                  <SnowToggle glassBacked={webglGlass} />
+                </div>
+              )}
               <div
                 data-glass-pill="theme"
                 onMouseEnter={() => setHoveredPillKind("theme")}
@@ -411,9 +430,11 @@ export function Nav() {
                   </span>
                   <span className="text-xs font-mono text-accent/70">PDF</span>
                 </a>
-                <div className="mt-1 border-t border-line/60 pt-1">
-                  <SnowToggle showLabel />
-                </div>
+                {showSnowControl && (
+                  <div className="mt-1 border-t border-line/60 pt-1">
+                    <SnowToggle showLabel />
+                  </div>
+                )}
               </nav>
             </m.div>
           )}

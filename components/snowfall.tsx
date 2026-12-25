@@ -321,7 +321,7 @@ const TUMBLE_CRYSTALS: readonly TumbleSpec[] = [
 ];
 
 export function Snowfall() {
-  const [enabled, setEnabled] = useState(true);
+  const [enabled, setEnabled] = useState(false);
   const [introDone, setIntroDone] = useState(false);
   const [isLight, setIsLight] = useState(false);
   const [tiles, setTiles] = useState<{ dark?: ThemeTiles; light?: ThemeTiles }>({});
@@ -347,9 +347,10 @@ export function Snowfall() {
     };
   }, []);
 
-  // Lazy-bake ONLY the active theme's tile sheets during idle time so startup &
-  // Low Power Mode devices cut memory and initial CPU work in half.
+  // Lazy-bake ONLY the active theme's tile sheets when snowfall is actually enabled
+  // so outside Dec 1 – Feb 15 there is zero CPU/memory overhead unless manually previewed.
   useEffect(() => {
+    if (!enabled) return;
     const key = isLight ? "light" : "dark";
     if (tiles[key]) return;
     let cancelled = false;
@@ -374,14 +375,14 @@ export function Snowfall() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isLight, tiles]);
+  }, [enabled, isLight, tiles]);
 
   const activeTiles = useMemo(() => {
     return isLight ? tiles.light ?? null : tiles.dark ?? null;
   }, [tiles, isLight]);
 
   const active = enabled && introDone;
-  const [running, setRunning] = useState(true);
+  const [running, setRunning] = useState(false);
 
   useEffect(() => {
     if (active) {
