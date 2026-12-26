@@ -1006,8 +1006,99 @@ html:not([data-intro="pending"]) .ribbon-shine::after {
   50%  { transform: translate3d(28px, 52vh, 0) rotate(180deg); }
   100% { transform: translate3d(-12px, 114vh, 0) rotate(360deg); }
 }
+
+/* Spring: slower, silkier blossom drift */
+.season-root[data-season="spring"] .snow-plane--0 { animation-duration: 36s; }
+.season-root[data-season="spring"] .snow-plane--1 { animation-duration: 24s; }
+.season-root[data-season="spring"] .snow-plane--2 { animation-duration: 30s; }
+.season-root[data-season="spring"] .snow-plane--3 { animation-duration: 18s; }
+
+/* Monsoon: crisp, sleek diagonal Odisha rain threads */
+.season-root[data-season="monsoon"] .snow-plane--0 { animation: rain-drift-0 2.4s linear infinite; }
+.season-root[data-season="monsoon"] .snow-plane--1 { animation: rain-drift-1 1.6s linear infinite; }
+.season-root[data-season="monsoon"] .snow-plane--2 { animation: rain-drift-2 3.2s linear infinite; }
+.season-root[data-season="monsoon"] .snow-plane--3 { animation: rain-drift-3 1.2s linear infinite; }
+.season-root[data-season="monsoon"] .snow-plane--1,
+.season-root[data-season="monsoon"] .snow-plane--2,
+.season-root[data-season="monsoon"] .snow-plane--3 {
+  left: -560px;
+  right: -560px;
+}
+@keyframes rain-drift-0 {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-138px, 480px, 0); }
+}
+@keyframes rain-drift-1 {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-161px, 560px, 0); }
+}
+@keyframes rain-drift-2 {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-149px, 520px, 0); }
+}
+@keyframes rain-drift-3 {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-184px, 640px, 0); }
+}
+
+/* Autumn / Festive: warm rising champagne-gold embers (reverse vertical drift) */
+.season-root[data-season="autumn"] .snow-plane--0 {
+  top: 0;
+  bottom: -480px;
+  animation: ember-rise-0 32s linear infinite;
+}
+.season-root[data-season="autumn"] .snow-plane--1 {
+  top: 0;
+  bottom: -560px;
+  left: -560px;
+  right: 0;
+  animation: ember-rise-1 22s linear infinite;
+}
+.season-root[data-season="autumn"] .snow-plane--2 {
+  top: 0;
+  bottom: -520px;
+  left: 0;
+  right: -520px;
+  animation: ember-rise-2 27s linear infinite;
+}
+.season-root[data-season="autumn"] .snow-plane--3 {
+  top: 0;
+  bottom: -640px;
+  left: -640px;
+  right: 0;
+  animation: ember-rise-3 16s linear infinite;
+}
+@keyframes ember-rise-0 {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(0, -480px, 0); }
+}
+@keyframes ember-rise-1 {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(560px, -560px, 0); }
+}
+@keyframes ember-rise-2 {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-520px, -520px, 0); }
+}
+@keyframes ember-rise-3 {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(640px, -640px, 0); }
+}
+
+/* Footer Constellation Wall — whisper-quiet star twinkle */
+@keyframes star-twinkle {
+  0%, 100% { opacity: 0.72; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.18); }
+}
+.constellation-star-dot {
+  animation: star-twinkle 4.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .snow-root {
     display: none !important;
+  }
+  .constellation-star-dot {
+    animation: none !important;
   }
 }

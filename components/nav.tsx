@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, m, useScroll } from "framer-motion";
 import { NavLiquidGlass } from "@/components/nav-liquid-glass";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { SnowToggle } from "@/components/snow-toggle";
+import { SeasonToggle } from "@/components/snow-toggle";
 import { SpotifyBrand } from "@/components/spotify-now";
-import { isSnowEnabled, isWinterSeason, subscribeSnow } from "@/lib/snow";
+import { getSeasonState, subscribeSeason, type SeasonState } from "@/lib/season";
 
 const links = [
   { href: "#projects", label: "Projects" },
@@ -101,14 +101,14 @@ export function Nav() {
     };
   }, []);
 
-  // Show the winter snow toggle automatically from Dec 1 – Feb 15 every year,
-  // or outside that window if a visitor manually enables snow via ⌘K.
+  // Show the seasonal atmosphere pill whenever today is in an active season
+  // (Winter / Spring / Monsoon / Autumn) or when a visitor previews one via ⌘K.
   useEffect(() => {
-    const syncSnow = (enabled: boolean) => {
-      setShowSnowControl(isWinterSeason() || enabled);
+    const syncSeason = (st: SeasonState) => {
+      setShowSnowControl(st.calendar !== "clear" || st.enabled || st.isPreview);
     };
-    syncSnow(isSnowEnabled());
-    return subscribeSnow(syncSnow);
+    syncSeason(getSeasonState());
+    return subscribeSeason(syncSeason);
   }, []);
 
   useEffect(() => {
@@ -326,7 +326,7 @@ export function Nav() {
                   onMouseLeave={() => setHoveredPillKind((k) => (k === "snow" ? null : k))}
                   className={`rounded-full ${webglGlass ? "lg-glass-pill-live" : ""}`}
                 >
-                  <SnowToggle glassBacked={webglGlass} />
+                  <SeasonToggle glassBacked={webglGlass} />
                 </div>
               )}
               <div
@@ -432,7 +432,7 @@ export function Nav() {
                 </a>
                 {showSnowControl && (
                   <div className="mt-1 border-t border-line/60 pt-1">
-                    <SnowToggle showLabel />
+                    <SeasonToggle showLabel />
                   </div>
                 )}
               </nav>

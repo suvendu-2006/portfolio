@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { githubUser, email } from "@/data/content";
-import { toggleSnow } from "@/lib/snow";
+import { previewSeason, resetSeason, toggleSeason } from "@/lib/season";
 
 interface Item {
   label: string;
@@ -122,6 +122,7 @@ export function CommandPalette() {
         { label: "GitHub activity", hint: "live contributions", icon: <HashIcon />, run: () => scrollTo("github") },
         { label: "About", hint: "who is shuv", icon: <HashIcon />, run: () => scrollTo("about") },
         { label: "Contact", hint: "let's build something", icon: <HashIcon />, run: () => scrollTo("contact") },
+        { label: "Constellation", hint: "leave a star in the sky", icon: <HashIcon />, run: () => scrollTo("constellation") },
       ],
     },
     {
@@ -152,11 +153,65 @@ export function CommandPalette() {
           },
         },
         {
-          label: "Toggle winter snow",
-          hint: "on / off",
+          label: "Plant a star",
+          hint: "open observatory",
           icon: <SnowflakeIcon />,
           run: () => {
-            toggleSnow();
+            setOpen(false);
+            window.setTimeout(() => window.dispatchEvent(new CustomEvent("shuv:open-star-modal")), 160);
+          },
+        },
+        {
+          label: "Toggle seasonal sky",
+          hint: "pause / resume",
+          icon: <SnowflakeIcon />,
+          run: () => {
+            toggleSeason();
+            setOpen(false);
+          },
+        },
+        {
+          label: "Preview Winter",
+          hint: "crystalline snowfall",
+          icon: <SnowflakeIcon />,
+          run: () => {
+            previewSeason("winter");
+            setOpen(false);
+          },
+        },
+        {
+          label: "Preview Spring",
+          hint: "blossom petals",
+          icon: <SnowflakeIcon />,
+          run: () => {
+            previewSeason("spring");
+            setOpen(false);
+          },
+        },
+        {
+          label: "Preview Monsoon",
+          hint: "Odisha rain threads",
+          icon: <SnowflakeIcon />,
+          run: () => {
+            previewSeason("monsoon");
+            setOpen(false);
+          },
+        },
+        {
+          label: "Preview Autumn",
+          hint: "golden embers",
+          icon: <SnowflakeIcon />,
+          run: () => {
+            previewSeason("autumn");
+            setOpen(false);
+          },
+        },
+        {
+          label: "Reset season to today",
+          hint: "auto calendar",
+          icon: <SunIcon />,
+          run: () => {
+            resetSeason();
             setOpen(false);
           },
         },
