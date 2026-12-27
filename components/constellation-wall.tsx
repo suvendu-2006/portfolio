@@ -8,7 +8,6 @@ import { Reveal } from "@/components/reveal";
 import {
   computeConstellationEdges,
   findOpenStarSlot,
-  MAX_STARS,
   NAME_MAX_LEN,
   NOTE_MAX_LEN,
   type PublicStar,
@@ -357,9 +356,11 @@ export function ConstellationWall() {
               </span>
             </h2>
           </div>
-          <span className="hidden pb-1 font-mono text-[10.5px] uppercase tracking-[0.2em] text-muted sm:inline-block">
-            {loading ? "—" : `${String(stars.length).padStart(2, "0")} / ${MAX_STARS} charted`}
-          </span>
+          {!loading && stars.length > 0 && (
+            <span className="hidden pb-1 font-mono text-[10.5px] uppercase tracking-[0.2em] text-muted sm:inline-block">
+              {`${stars.length} ${stars.length === 1 ? "star" : "stars"} charted`}
+            </span>
+          )}
         </Reveal>
 
         {notice && (
@@ -466,8 +467,9 @@ export function ConstellationWall() {
           {/* Quiet bottom astronomical signature */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between px-4 py-3 font-mono text-[9.5px] uppercase tracking-[0.2em] text-white/70 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)] sm:px-6 sm:py-4 sm:tracking-[0.22em]">
             <span>20.29° N · 85.82° E</span>
-            <span className="hidden sm:inline">One star per visitor · Max {MAX_STARS}</span>
-            <span>{loading ? "—" : `${stars.length} / ${MAX_STARS}`}</span>
+            {!loading && stars.length > 0 && (
+              <span>{`${stars.length} ${stars.length === 1 ? "star" : "stars"}`}</span>
+            )}
           </div>
 
           {/* Engraved hover tooltip */}
@@ -801,7 +803,7 @@ export function ConstellationWall() {
                       <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-white/60 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)] sm:text-[9.5px] sm:tracking-[0.2em]">
                         {!configured
                           ? "Tap or drag sky to aim · preview mode locally"
-                          : "Tap or drag sky to aim · 1 star per visitor"}
+                          : "Tap or drag sky to aim"}
                       </span>
                     )}
                   </div>
