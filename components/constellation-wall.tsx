@@ -340,16 +340,14 @@ export function ConstellationWall() {
     <section
       id="constellation"
       aria-label="Visitor Constellation"
-      className="scroll-mt-20 py-20 sm:py-28"
+      className="mood-night scroll-mt-20 py-24 sm:py-32"
     >
       <HairLine />
       <div className="mx-auto mt-14 max-w-content px-5 sm:mt-20 sm:px-8">
-        <Reveal className="mb-8 flex items-end justify-between gap-4 sm:mb-10">
+        <Reveal className="mb-10 flex items-end justify-between gap-4 sm:mb-12">
           <div>
-            <p className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.26em] text-accent">
-              05 · Constellation
-            </p>
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-[42px] sm:leading-[1.08]">
+            <p className="editorial-kicker mb-3.5">05 · Constellation</p>
+            <h2 className="editorial-heading text-balance">
               Chart a star{" "}
               <span className="font-serif font-normal italic text-soft">
                 in the night sky

@@ -12,16 +12,18 @@ export function SectionHeading({
   description?: string;
 }) {
   return (
-    <Reveal className="mb-10 max-w-2xl sm:mb-14">
-      <p className="mb-3 text-xs font-medium uppercase tracking-[0.22em] text-accent">
-        {index}
-      </p>
-      <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+    <Reveal className="mb-12 max-w-3xl sm:mb-16">
+      <p className="editorial-kicker mb-3.5">{index}</p>
+      <h2 className="editorial-heading text-balance">
         <MaskReveal delay={0.08}>
           <InkFill>{title}</InkFill>
         </MaskReveal>
       </h2>
-      {description ? <p className="mt-3 text-base leading-relaxed text-soft">{description}</p> : null}
+      {description ? (
+        <p className="mt-4 max-w-2xl text-base leading-relaxed text-soft sm:text-lg">
+          {description}
+        </p>
+      ) : null}
     </Reveal>
   );
 }

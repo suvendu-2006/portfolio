@@ -8,9 +8,9 @@ import { HairLine } from "@/components/hairline";
 
 export function Skills() {
   return (
-    <section id="skills" aria-label="Skills" className="scroll-mt-20 py-20 sm:py-28">
+    <section id="skills" aria-label="Skills" className="mood-studio scroll-mt-20 py-20 sm:py-28">
       <HairLine />
-      <div className="mx-auto max-w-content px-5 sm:px-8">
+      <div className="mx-auto mt-14 max-w-content px-5 sm:mt-20 sm:px-8">
         <div className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
           <Reveal>
             <p className="mb-3 text-xs font-medium uppercase tracking-[0.22em] text-accent">

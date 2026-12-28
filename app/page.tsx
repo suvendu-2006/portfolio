@@ -8,10 +8,12 @@ import { About } from "@/components/about";
 import { Contact } from "@/components/contact";
 import { ConstellationWall } from "@/components/constellation-wall";
 import { Footer } from "@/components/footer";
+import { SectionRail } from "@/components/section-rail";
 
 export default function Page() {
   return (
     <>
+      <SectionRail />
       <main id="main">
         <Hero />
         <ProofStrip />

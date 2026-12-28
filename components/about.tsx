@@ -1,6 +1,4 @@
 import { about, site } from "@/data/content";
-import { MaskReveal } from "@/components/mask-reveal";
-import { InkFill } from "@/components/ink-fill";
 import { Reveal } from "@/components/reveal";
 import { Scramble } from "@/components/scramble";
 import { DrawLine } from "@/components/draw-line";
@@ -8,61 +6,60 @@ import { HairLine } from "@/components/hairline";
 
 export function About() {
   return (
-    <section id="about" aria-label="About" className="scroll-mt-20 py-20 sm:py-28">
+    <section id="about" aria-label="About" className="mood-slate scroll-mt-20 py-24 sm:py-32">
       <HairLine />
-      <div className="mx-auto max-w-content px-5 sm:px-8">
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
-          <Reveal>
-            <p className="mb-3 text-xs font-medium uppercase tracking-[0.22em] text-accent">
-              <Scramble text="03 · About" />
-            </p>
-            <h2 className="text-balance font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
-              <MaskReveal delay={0.08}>
-                <InkFill>
-                  About{" "}
-                  <span className="relative inline-block font-serif font-medium text-accent">
-                    me
-                    <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.5} />
-                  </span>
-                </InkFill>
-              </MaskReveal>
-            </h2>
-          </Reveal>
+      <div className="mx-auto mt-14 max-w-content px-5 sm:mt-20 sm:px-8">
+        <Reveal>
+          <p className="editorial-kicker mb-4">
+            <Scramble text="03 · About" />
+          </p>
+          <h2 className="sr-only">About me</h2>
+        </Reveal>
 
-          <Reveal delay={0.1} className="max-w-2xl space-y-4">
+        {/* Full-Width Magazine Pull-Quote */}
+        <Reveal delay={0.06}>
+          <blockquote className="border-b border-line pb-10 sm:pb-14">
+            <p className="max-w-5xl text-balance font-serif text-[clamp(1.85rem,4.4vw,3.5rem)] font-medium leading-[1.14] tracking-[-0.02em] text-ink">
+              &ldquo;Between{" "}
+              <span className="font-mono text-[0.82em] font-medium italic text-accent">printf</span>{" "}
+              and Python, I got hooked on building systems that{" "}
+              <span className="relative inline-block italic text-accent">
+                reason over real data
+                <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.45} />
+              </span>
+              .&rdquo;
+            </p>
+          </blockquote>
+        </Reveal>
+
+        {/* Asymmetric Magazine Spread: Bio + Actions (Left) / 2x2 Fact Cards (Right) */}
+        <div className="mt-10 grid gap-10 sm:mt-14 lg:grid-cols-12 lg:items-start lg:gap-14">
+          <Reveal delay={0.1} className="space-y-5 lg:col-span-6">
             {about.body.map((paragraph) => (
-              <p key={paragraph.slice(0, 24)} className="text-base leading-relaxed text-soft sm:text-lg">
+              <p
+                key={paragraph.slice(0, 24)}
+                className="text-base leading-relaxed text-soft sm:text-[17px] sm:leading-[1.72]"
+              >
                 {paragraph}
               </p>
             ))}
-            <p
-              className="relative mt-8 inline-block -rotate-2 font-hand text-[clamp(30px,2.6vw,40px)] font-semibold leading-none text-ink"
-              aria-hidden="true"
-            >
-              — {site.short}
-              <DrawLine className="bottom-[-9px] h-[3px] bg-accent/50" delay={0.35} />
-            </p>
 
-            <dl className="mt-10 border-t border-line">
-              {about.facts.map(([term, def]) => (
-                <div
-                  key={term}
-                  className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-line py-3.5"
-                >
-                  <dt className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted">
-                    {term}
-                  </dt>
-                  <dd className="text-sm font-medium text-ink">{def}</dd>
-                </div>
-              ))}
-            </dl>
+            <div className="pt-3">
+              <p
+                className="relative inline-block -rotate-2 font-hand text-[clamp(32px,2.8vw,42px)] font-semibold leading-none text-ink"
+                aria-hidden="true"
+              >
+                — {site.short}
+                <DrawLine className="bottom-[-9px] h-[3px] bg-accent/55" delay={0.35} />
+              </p>
+            </div>
 
-            <div className="mt-8 flex flex-wrap items-center gap-4 pt-2">
+            <div className="flex flex-wrap items-center gap-4 pt-6">
               <a
                 href="/resume.pdf"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group inline-flex items-center gap-2 rounded-full border border-accent bg-accent px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.18em] text-bg transition-all hover:bg-accent/90 active:scale-95"
+                className="group inline-flex min-h-[46px] items-center gap-2 rounded-full border border-accent bg-accent px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.18em] text-bg transition-all hover:bg-accent/90 active:scale-95"
               >
                 <span>See Resume</span>
                 <svg
@@ -80,7 +77,7 @@ export function About() {
               <a
                 href="/Suvendu_Kumar_Sahoo_Resume.pdf"
                 download="Suvendu_Kumar_Sahoo_Resume.pdf"
-                className="inline-flex items-center gap-2 text-xs font-mono text-muted transition-colors hover:text-ink"
+                className="inline-flex min-h-[46px] items-center gap-2 font-mono text-xs text-muted transition-colors hover:text-ink"
               >
                 <svg
                   className="size-3.5"
@@ -97,6 +94,37 @@ export function About() {
               </a>
             </div>
           </Reveal>
+
+          {/* 2×2 Editorial Fact Cards */}
+          <dl className="grid gap-4 sm:grid-cols-2 lg:col-span-6">
+            {about.facts.map(([term, def], i) => {
+              const isStatus = term.toLowerCase() === "status";
+              return (
+                <Reveal key={term} delay={0.08 + i * 0.05}>
+                  <div className="editorial-surface flex h-full min-h-[132px] flex-col justify-between rounded-[20px] p-5 sm:p-6">
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="font-mono text-[10.5px] font-medium uppercase tracking-[0.22em] text-muted">
+                        {term}
+                      </dt>
+                      {isStatus ? (
+                        <span className="relative flex size-2 shrink-0" aria-hidden="true">
+                          <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-65 motion-reduce:hidden" />
+                          <span className="relative inline-flex size-2 rounded-full bg-accent" />
+                        </span>
+                      ) : (
+                        <span className="font-mono text-[10px] text-accent/65" aria-hidden="true">
+                          {String(i + 1).padStart(2, "0")}
+                        </span>
+                      )}
+                    </div>
+                    <dd className="mt-5 font-display text-[17px] font-bold leading-snug tracking-[-0.015em] text-ink sm:text-lg">
+                      {def}
+                    </dd>
+                  </div>
+                </Reveal>
+              );
+            })}
+          </dl>
         </div>
       </div>
     </section>
