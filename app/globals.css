@@ -1541,28 +1541,31 @@ html[data-studio-mode="studio"] main ~ footer {
   }
 }
 
-/* Art Gallery Space expands cleanly across available width for justified multi-painting rows */
-@media (min-width: 768px) and (max-width: 1119px) {
-  html[data-studio-mode="studio"][data-studio-space="art"] #main {
-    width: calc(100vw - 96px);
-    margin-left: 72px;
-    margin-right: 24px;
-  }
+/* Art Gallery Space fills the entire viewport cleanly with only the far-left 48px rail */
+html[data-studio-mode="studio"][data-studio-space="art"] #main {
+  width: 100%;
+  min-height: 100dvh;
+  margin: 0;
+  padding-bottom: 4.75rem;
+  border-inline: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: rgb(var(--studio-custom-bg, 255 255 255));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
-@media (min-width: 1120px) {
-  html[data-studio-mode="studio"][data-studio-space="art"][data-studio-panel="open"] #main {
-    width: min(1180px, calc(100vw - 388px));
-    margin-left: calc(
-      72px + max(0px, (100vw - 388px - min(1180px, calc(100vw - 388px))) / 2)
-    );
-    margin-right: auto;
-  }
+html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-space="art"] #main {
+  background: rgb(var(--studio-custom-bg, 14 16 22));
+}
+@media (min-width: 768px) {
+  html[data-studio-mode="studio"][data-studio-space="art"] #main,
+  html[data-studio-mode="studio"][data-studio-space="art"][data-studio-panel="open"] #main,
   html[data-studio-mode="studio"][data-studio-space="art"][data-studio-panel="closed"] #main {
-    width: min(1320px, calc(100vw - 124px));
-    margin-left: calc(
-      72px + max(0px, (100vw - 124px - min(1320px, calc(100vw - 124px))) / 2)
-    );
-    margin-right: auto;
+    width: calc(100% - 48px);
+    min-height: 100vh;
+    margin-left: 48px;
+    margin-right: 0;
+    padding-bottom: 0;
   }
 }
 

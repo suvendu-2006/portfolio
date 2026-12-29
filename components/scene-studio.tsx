@@ -588,6 +588,8 @@ export function SceneStudio() {
     setStudioSpace(id);
     setOpenFlyout(null);
     setChaptersOpen(false);
+    setRulerOpen(false);
+    setHoveredTickIdx(null);
     if (pathname !== "/") {
       router.push("/");
     }
@@ -901,7 +903,8 @@ export function SceneStudio() {
         })()}
       </AnimatePresence>
 
-      {/* Left Vertical Tick Ruler (Mode 1 WebGL2 Apple Liquid Glass + spacious scrollable chapter list) */}
+      {/* Left Vertical Tick Ruler (Home Journal only; hidden in full-page Art and sub-spaces) */}
+      {activeSpace === "home" && pathname === "/" && (
       <div
         ref={rulerBoxRef}
         onMouseLeave={closeRulerSoon}
@@ -1035,6 +1038,7 @@ export function SceneStudio() {
           })}
         </nav>
       </div>
+      )}
 
       {/* Mobile Chapter & Left-Rail Spaces Drawer (< md) */}
       <AnimatePresence>
@@ -1204,10 +1208,13 @@ export function SceneStudio() {
               type="button"
               onClick={() => {
                 setPanelOpen(false);
+                if (activeSpace !== "home") {
+                  setMobileMenuTab("spaces");
+                }
                 setChaptersOpen((v) => !v);
               }}
               aria-expanded={chaptersOpen}
-              aria-label="Jump to chapters"
+              aria-label={activeSpace === "art" ? "Open spaces menu" : "Jump to chapters"}
               className={`inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors ${
                 chaptersOpen
                   ? "border-accent/60 bg-accent/15 text-accent"
@@ -1217,7 +1224,7 @@ export function SceneStudio() {
               <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                 <path d="M2.5 4.5h11M2.5 8h8.5M2.5 11.5h11" strokeLinecap="round" />
               </svg>
-              <span>Index</span>
+              <span>{activeSpace === "art" ? "Spaces" : "Index"}</span>
             </button>
           )}
           <Link
@@ -1238,20 +1245,23 @@ export function SceneStudio() {
           >
             {isColDark ? "☀" : "☾"}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setChaptersOpen(false);
-              setPanelOpen((v) => !v);
-            }}
-            className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl bg-accent px-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-bg"
-          >
-            {panelOpen ? "Done" : "Studio"}
-          </button>
+          {activeSpace !== "art" && (
+            <button
+              type="button"
+              onClick={() => {
+                setChaptersOpen(false);
+                setPanelOpen((v) => !v);
+              }}
+              className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl bg-accent px-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-bg"
+            >
+              {panelOpen ? "Done" : "Studio"}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* PANE 2 (Far-Right): Thin Control Icon Strip */}
+      {/* PANE 2 (Far-Right): Thin Control Icon Strip (hidden in full-page Art gallery) */}
+      {activeSpace !== "art" && (
       <aside
         aria-label="Studio toolbar strip"
         className="studio-chrome fixed inset-y-0 right-0 z-[61] hidden w-[44px] flex-col items-center border-l border-line/70 bg-bg/70 py-3 backdrop-blur-2xl md:flex"
@@ -1341,10 +1351,11 @@ export function SceneStudio() {
           </button>
         </div>
       </aside>
+      )}
 
       {/* PANE 3 (Right-Docked on Desktop >=1120px, Overlay Drawer on Mobile/Tablet <1120px) */}
       <AnimatePresence>
-        {panelOpen && (
+        {panelOpen && activeSpace !== "art" && (
           <>
             <div
               className="fixed inset-0 z-[58] bg-black/30 backdrop-blur-[1px] min-[1120px]:hidden"

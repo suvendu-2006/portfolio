@@ -879,36 +879,34 @@ export function StudioSpaceView({ spaceId }: { spaceId: string }) {
       aria-label="Personal Life Journal"
       className={
         isArtSpace
-          ? "min-h-screen px-2.5 py-4 sm:px-4 sm:py-5"
+          ? "min-h-screen px-3 py-3 sm:px-5 sm:py-4"
           : "min-h-screen px-5 py-9 sm:px-12 sm:py-14 md:px-14"
       }
     >
-      {/* Top Space Breadcrumb + Return Home */}
-      <div
-        className={`flex flex-wrap items-center justify-between gap-3 border-b border-current/15 pb-3 ${
-          isArtSpace ? "mb-4" : "mb-7"
-        }`}
-      >
-        <div className="flex items-center gap-2 font-mono text-[0.74em] uppercase tracking-[0.14em] opacity-70">
+      {/* Top Space Breadcrumb + Return Home (hidden in full-page Art gallery) */}
+      {!isArtSpace && (
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-3 border-b border-current/15 pb-3">
+          <div className="flex items-center gap-2 font-mono text-[0.74em] uppercase tracking-[0.14em] opacity-70">
+            <button
+              type="button"
+              onClick={() => setStudioSpace("home")}
+              className="hover:underline"
+            >
+              Home
+            </button>
+            <span aria-hidden="true">/</span>
+            <span>{match?.hub.label ?? spaceId}</span>
+          </div>
           <button
             type="button"
             onClick={() => setStudioSpace("home")}
-            className="hover:underline"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-current/20 bg-current/[0.05] px-2.5 py-1 font-mono text-[0.72em] uppercase tracking-[0.12em] transition-colors hover:bg-current/[0.1]"
           >
-            Home
+            <span aria-hidden="true">←</span>
+            <span>Back to Journal</span>
           </button>
-          <span aria-hidden="true">/</span>
-          <span>{match?.hub.label ?? spaceId}</span>
         </div>
-        <button
-          type="button"
-          onClick={() => setStudioSpace("home")}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-current/20 bg-current/[0.05] px-2.5 py-1 font-mono text-[0.72em] uppercase tracking-[0.12em] transition-colors hover:bg-current/[0.1]"
-        >
-          <span aria-hidden="true">←</span>
-          <span>Back to Journal</span>
-        </button>
-      </div>
+      )}
 
       {spaceId === "study" ? (
         <StudyWorkspaceView />
