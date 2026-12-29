@@ -84,7 +84,19 @@ export async function GET() {
       if (memCache.data) {
         return Response.json(memCache.data, { headers: NO_CACHE_HEADERS });
       }
-      return Response.json({ error: "wakatime_unavailable" }, { status: 502, headers: NO_CACHE_HEADERS });
+      return Response.json(
+        {
+          totalText: "0m",
+          hours: 0,
+          minutes: 0,
+          totalSeconds: 0,
+          activeNow: false,
+          topProject: null,
+          languages: [],
+          available: false,
+        },
+        { headers: NO_CACHE_HEADERS }
+      );
     }
 
     const json = (await res.json()) as StatusBarResponse;

@@ -371,7 +371,7 @@ export function ConstellationWall() {
         <div
           ref={mainSkyRef}
           onClick={handleMainSkyClick}
-          className="group relative h-[280px] w-full cursor-pointer overflow-hidden rounded-[20px] border border-white/14 bg-[#03050a] shadow-[0_38px_96px_-36px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.14)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.004] motion-reduce:transition-none motion-reduce:hover:scale-100 sm:h-[380px] sm:rounded-[22px] md:h-[440px]"
+          className="group relative h-[280px] w-full cursor-pointer overflow-hidden rounded-[20px] border border-white/15 bg-[#03050a] shadow-[0_38px_96px_-36px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.14)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.004] motion-reduce:transition-none motion-reduce:hover:scale-100 sm:h-[380px] sm:rounded-[22px] md:h-[440px]"
         >
           {/* Real winter landscape photograph: snowy ground, evergreens & starry sky */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -478,7 +478,7 @@ export function ConstellationWall() {
                 top: hoveredStar.y > 0.56 ? `${hoveredStar.y * 100 - 10}%` : `${hoveredStar.y * 100 + 10}%`,
                 transform: hoveredStar.y > 0.56 ? "translate(-50%, -100%)" : "translate(-50%, 0)",
               }}
-              className="pointer-events-none absolute z-20 max-w-[230px] rounded-xl border border-white/15 bg-[#080c14]/88 px-4 py-2.5 text-left shadow-2xl backdrop-blur-xl"
+              className="pointer-events-none absolute z-20 max-w-[230px] rounded-xl border border-white/15 bg-[#080c14]/90 px-4 py-2.5 text-left shadow-2xl backdrop-blur-xl"
             >
               <div className="flex items-center gap-2">
                 <span
@@ -490,7 +490,7 @@ export function ConstellationWall() {
               {hoveredStar.note && (
                 <p className="mt-1 text-[11.5px] leading-snug text-white/65">{hoveredStar.note}</p>
               )}
-              <p className="mt-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-white/38">
+              <p className="mt-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-white/40">
                 {formatMonthYear(hoveredStar.createdAt)}
               </p>
             </div>
@@ -602,7 +602,7 @@ export function ConstellationWall() {
                         top: `${Math.max(14, fullHoveredStar.y * 100 - 4)}%`,
                         transform: "translate(-50%, -100%)",
                       }}
-                      className="pointer-events-none absolute z-20 max-w-[230px] rounded-xl border border-white/15 bg-[#080c14]/88 px-3.5 py-2.5 shadow-2xl backdrop-blur-xl"
+                      className="pointer-events-none absolute z-20 max-w-[230px] rounded-xl border border-white/15 bg-[#080c14]/90 px-3.5 py-2.5 shadow-2xl backdrop-blur-xl"
                     >
                       <p className="font-serif text-sm italic text-[#fdfbf7]">{fullHoveredStar.name}</p>
                       {fullHoveredStar.note && <p className="mt-0.5 text-xs text-white/65">{fullHoveredStar.note}</p>}
@@ -632,7 +632,7 @@ export function ConstellationWall() {
                     className="pointer-events-none absolute hidden items-center gap-3 sm:flex"
                   >
                     {draft.x <= 0.68 && (
-                      <span className="block h-px w-8 bg-gradient-to-r from-white/50 to-white/18" />
+                      <span className="block h-px w-8 bg-gradient-to-r from-white/50 to-white/20" />
                     )}
                     <div className={draft.x > 0.68 ? "text-right" : "text-left"}>
                       <p className="font-serif text-[21px] font-normal italic leading-none text-[#fdfbf7] drop-shadow-[0_2px_14px_rgba(0,0,0,0.9)]">
@@ -643,7 +643,7 @@ export function ConstellationWall() {
                       </p>
                     </div>
                     {draft.x > 0.68 && (
-                      <span className="block h-px w-8 bg-gradient-to-l from-white/50 to-white/18" />
+                      <span className="block h-px w-8 bg-gradient-to-l from-white/50 to-white/20" />
                     )}
                   </div>
 
@@ -697,7 +697,7 @@ export function ConstellationWall() {
                           setOpen(false);
                           setError(null);
                         }}
-                        className="grid size-11 place-items-center rounded-full border border-white/18 bg-[#070b13]/50 text-white/85 backdrop-blur-xl transition-all hover:border-white/40 hover:bg-[#070b13]/75 hover:text-white active:scale-95 sm:size-10"
+                        className="grid size-11 place-items-center rounded-full border border-white/20 bg-[#070b13]/50 text-white/85 backdrop-blur-xl transition-all hover:border-white/40 hover:bg-[#070b13]/75 hover:text-white active:scale-95 sm:size-10"
                       >
                         <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
                           <path d="M6 6l12 12M18 6L6 18" />
@@ -714,7 +714,7 @@ export function ConstellationWall() {
                     transition={{ duration: 0.36, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
                     onSubmit={handleSubmit}
                     onClick={(e) => e.stopPropagation()}
-                    className="fixed inset-x-3 bottom-[max(2.15rem,calc(env(safe-area-inset-bottom)+1.5rem))] z-30 mx-auto max-w-[820px] rounded-[22px] border border-white/18 bg-[#060a12]/72 px-4 py-3 shadow-[0_30px_90px_-14px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-2xl sm:inset-x-4 sm:bottom-8 sm:rounded-full sm:px-6 sm:py-3"
+                    className="fixed inset-x-3 bottom-[max(2.15rem,calc(env(safe-area-inset-bottom)+1.5rem))] z-30 mx-auto max-w-[820px] rounded-[22px] border border-white/20 bg-[#060a12]/75 px-4 py-3 shadow-[0_30px_90px_-14px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-2xl sm:inset-x-4 sm:bottom-8 sm:rounded-full sm:px-6 sm:py-3"
                   >
                     <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-5">
                       <input
@@ -726,7 +726,7 @@ export function ConstellationWall() {
                         placeholder="Your name"
                         aria-label="Your name"
                         required
-                        className="w-full border-b border-white/15 bg-transparent py-1.5 font-serif text-[16px] italic text-[#fdfbf7] placeholder:text-white/40 transition-colors focus:border-white/60 focus:outline-none sm:w-[150px] sm:shrink-0 sm:border-b-0 sm:border-r sm:border-white/14 sm:pr-4 sm:text-[15px]"
+                        className="w-full border-b border-white/15 bg-transparent py-1.5 font-serif text-[16px] italic text-[#fdfbf7] placeholder:text-white/40 transition-colors focus:border-white/60 focus:outline-none sm:w-[150px] sm:shrink-0 sm:border-b-0 sm:border-r sm:border-white/15 sm:pr-4 sm:text-[15px]"
                       />
 
                       <input
@@ -736,7 +736,7 @@ export function ConstellationWall() {
                         maxLength={NOTE_MAX_LEN}
                         placeholder="A quiet note (optional)"
                         aria-label="Short note (optional)"
-                        className="w-full flex-1 border-b border-white/15 bg-transparent py-1.5 text-[16px] text-white/95 placeholder:text-white/38 transition-colors focus:border-white/55 focus:outline-none sm:border-b-0 sm:text-[13px]"
+                        className="w-full flex-1 border-b border-white/15 bg-transparent py-1.5 text-[16px] text-white/95 placeholder:text-white/40 transition-colors focus:border-white/55 focus:outline-none sm:border-b-0 sm:text-[13px]"
                       />
 
                       <div className="flex items-center justify-between gap-3 pt-0.5 sm:justify-end sm:gap-4 sm:pt-0">

@@ -1,13 +1,35 @@
+import dynamic from "next/dynamic";
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Caveat, Inter, Playfair_Display } from "next/font/google";
+import {
+  Bricolage_Grotesque,
+  Caveat,
+  Cormorant_Garamond,
+  EB_Garamond,
+  Inter,
+  Lato,
+  Playfair_Display,
+  Space_Grotesk,
+  Spectral,
+} from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { Preloader } from "@/components/preloader";
-import { Terminal } from "@/components/terminal";
-import { CommandPalette } from "@/components/command-palette";
 import { Nav } from "@/components/nav";
-import { Snowfall } from "@/components/snowfall";
+import { StudioShell } from "@/components/studio-shell";
 import { site, socials } from "@/data/content";
+
+const Terminal = dynamic(
+  () => import("@/components/terminal").then((m) => m.Terminal),
+  { ssr: false }
+);
+const CommandPalette = dynamic(
+  () => import("@/components/command-palette").then((m) => m.CommandPalette),
+  { ssr: false }
+);
+const Snowfall = dynamic(
+  () => import("@/components/snowfall").then((m) => m.Snowfall),
+  { ssr: false }
+);
 
 const display = Bricolage_Grotesque({
   subsets: ["latin"],
@@ -31,6 +53,44 @@ const hand = Caveat({
   subsets: ["latin"],
   variable: "--font-hand",
   display: "swap",
+});
+
+const journal = EB_Garamond({
+  subsets: ["latin"],
+  variable: "--font-journal",
+  display: "swap",
+  preload: false,
+});
+
+const lato = Lato({
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  variable: "--font-lato",
+  display: "swap",
+  preload: false,
+});
+
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-space",
+  display: "swap",
+  preload: false,
+});
+
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-cormorant",
+  display: "swap",
+  preload: false,
+});
+
+const spectral = Spectral({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-spectral",
+  display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -82,8 +142,8 @@ const jsonLd = {
   knowsAbout: ["Machine learning", "Python", "C programming", "Web development"],
 };
 
-/** Applied before first paint to avoid a theme flash (default is dark) */
-const themeInit = `try{if(localStorage.getItem("theme")==="light")document.documentElement.dataset.theme="light"}catch(_){}`;
+/** Applied before first paint to avoid theme / studio backdrop flashes */
+const themeInit = `try{var d=document.documentElement;if(localStorage.getItem("theme")==="light")d.dataset.theme="light";var raw=localStorage.getItem("shuv_studio_v1");var st=raw?JSON.parse(raw):null;var md=(st&&st.mode==="studio")||new URLSearchParams(location.search).has("scene")?"studio":"classic";var bad={snowfield:1,grid:1,minimal:1,"carina-cliffs":1,pillars:1,"saturn-cassini":1,orbit:1,earthrise:1};var sc=(st&&st.scene&&!bad[st.scene])?st.scene:"nastagio-ii";d.dataset.studioMode=md;d.dataset.studioScene=sc;d.dataset.studioSpace="home";d.dataset.studioActive=md==="studio"&&sc!=="aurora"?"true":"false";d.dataset.studioShader=(st&&st.shader)||"clean";if(md==="studio"){d.style.setProperty("--studio-darken-alpha",String(((st&&typeof st.darken==="number"?st.darken:0))/100));d.style.setProperty("--studio-vignette-alpha",String(((st&&typeof st.vignette==="number"?st.vignette:10))/100));}}catch(_){}`;
 
 const consoleSig = `try{
 console.log("%c S. ","background:#5fbdaa;color:#0a0a0b;font-size:26px;font-weight:800;border-radius:10px;padding:2px 14px");
@@ -96,7 +156,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       data-theme="dark"
-      className={`${display.variable} ${body.variable} ${serif.variable} ${hand.variable}`}
+      className={`${display.variable} ${body.variable} ${serif.variable} ${hand.variable} ${journal.variable} ${lato.variable} ${spaceGrotesk.variable} ${cormorant.variable} ${spectral.variable}`}
     >
       <head>
         <link rel="dns-prefetch" href="https://i.scdn.co" />
@@ -116,6 +176,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Providers>
           <Nav />
           {children}
+          <StudioShell />
           <div aria-hidden="true" className="grain" />
         </Providers>
       </body>

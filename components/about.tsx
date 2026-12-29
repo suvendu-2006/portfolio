@@ -16,25 +16,9 @@ export function About() {
           <h2 className="sr-only">About me</h2>
         </Reveal>
 
-        {/* Full-Width Magazine Pull-Quote */}
-        <Reveal delay={0.06}>
-          <blockquote className="border-b border-line pb-10 sm:pb-14">
-            <p className="max-w-5xl text-balance font-serif text-[clamp(1.85rem,4.4vw,3.5rem)] font-medium leading-[1.14] tracking-[-0.02em] text-ink">
-              &ldquo;Between{" "}
-              <span className="font-mono text-[0.82em] font-medium italic text-accent">printf</span>{" "}
-              and Python, I got hooked on building systems that{" "}
-              <span className="relative inline-block italic text-accent">
-                reason over real data
-                <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.45} />
-              </span>
-              .&rdquo;
-            </p>
-          </blockquote>
-        </Reveal>
-
-        {/* Asymmetric Magazine Spread: Bio + Actions (Left) / 2x2 Fact Cards (Right) */}
-        <div className="mt-10 grid gap-10 sm:mt-14 lg:grid-cols-12 lg:items-start lg:gap-14">
-          <Reveal delay={0.1} className="space-y-5 lg:col-span-6">
+        {/* Bio + Signature + Actions */}
+        <div className="mt-6 max-w-2xl">
+          <Reveal delay={0.08} className="space-y-5">
             {about.body.map((paragraph) => (
               <p
                 key={paragraph.slice(0, 24)}
@@ -94,37 +78,6 @@ export function About() {
               </a>
             </div>
           </Reveal>
-
-          {/* 2×2 Editorial Fact Cards */}
-          <dl className="grid gap-4 sm:grid-cols-2 lg:col-span-6">
-            {about.facts.map(([term, def], i) => {
-              const isStatus = term.toLowerCase() === "status";
-              return (
-                <Reveal key={term} delay={0.08 + i * 0.05}>
-                  <div className="editorial-surface flex h-full min-h-[132px] flex-col justify-between rounded-[20px] p-5 sm:p-6">
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="font-mono text-[10.5px] font-medium uppercase tracking-[0.22em] text-muted">
-                        {term}
-                      </dt>
-                      {isStatus ? (
-                        <span className="relative flex size-2 shrink-0" aria-hidden="true">
-                          <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-65 motion-reduce:hidden" />
-                          <span className="relative inline-flex size-2 rounded-full bg-accent" />
-                        </span>
-                      ) : (
-                        <span className="font-mono text-[10px] text-accent/65" aria-hidden="true">
-                          {String(i + 1).padStart(2, "0")}
-                        </span>
-                      )}
-                    </div>
-                    <dd className="mt-5 font-display text-[17px] font-bold leading-snug tracking-[-0.015em] text-ink sm:text-lg">
-                      {def}
-                    </dd>
-                  </div>
-                </Reveal>
-              );
-            })}
-          </dl>
         </div>
       </div>
     </section>

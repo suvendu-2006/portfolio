@@ -16,7 +16,7 @@ interface Day {
 }
 
 const LEVEL_BG = [
-  "bg-line/60", // no contributions
+  "bg-line/65", // no contributions
   "bg-accent/25",
   "bg-accent/45",
   "bg-accent/70",
@@ -24,7 +24,6 @@ const LEVEL_BG = [
 ];
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const CELL = 15;
 const GAP = 3;
 
 function cellCountLabel(count: number) {
@@ -36,10 +35,10 @@ function cellTextClass(level: number, count: number) {
   const tone = level >= 3 ? "text-[#081814]" : "text-ink";
   const size =
     count > 99
-      ? "text-[7px] tracking-[-0.06em]"
+      ? "text-[6.5px] tracking-[-0.06em]"
       : count >= 10
-        ? "text-[8px] tracking-[-0.04em]"
-        : "text-[9px]";
+        ? "text-[7.5px] tracking-[-0.04em]"
+        : "text-[8.5px]";
   return `${tone} ${size}`;
 }
 
@@ -60,9 +59,9 @@ function formatDayDate(dateStr: string) {
 }
 
 /**
- * Live GitHub contribution calendar — a year of commits pulled from
- * the public GitHub API (cached server-side for an hour), rendered in
- * the site's own mint palette.
+ * Live GitHub contribution calendar — a full year of commits pulled from
+ * the public GitHub API (cached server-side), stretched cleanly edge-to-edge
+ * on desktop and smoothly scrollable on mobile so zero squares get clipped.
  */
 export function GithubActivity() {
   const [data, setData] = useState<{ total: number; days: Day[] } | null>(null);
@@ -76,15 +75,15 @@ export function GithubActivity() {
   const gridWrapperRef = useRef<HTMLDivElement>(null);
   const scrollWrapperRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll the calendar so the current date (November) is in view on load
+  // Scroll to the latest week only when the container actually overflows horizontally (mobile/narrow screens)
   useEffect(() => {
-    if (data && scrollWrapperRef.current) {
-      scrollWrapperRef.current.scrollLeft = scrollWrapperRef.current.scrollWidth;
+    const el = scrollWrapperRef.current;
+    if (data && el && el.scrollWidth > el.clientWidth + 2) {
+      el.scrollLeft = el.scrollWidth;
     }
   }, [data]);
 
-  // first view: the cells cascade in as a wave across the year,
-  // and the total counts up alongside them
+  // Trigger cascade ONCE when scrolled into view so squares never flicker or disappear
   const panelRef = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(false);
   const [instant, setInstant] = useState(false);
@@ -100,10 +99,11 @@ export function GithubActivity() {
     }
     const io = new IntersectionObserver(
       ([entry]) => {
-        // the wave REPLAYS every time the section re-enters the viewport
-        setShown(entry.isIntersecting);
+        if (!entry.isIntersecting) return;
+        setShown(true);
+        io.disconnect();
       },
-      { rootMargin: "0px 0px -10% 0px" }
+      { rootMargin: "0px 0px -6% 0px" }
     );
     io.observe(el);
     return () => io.disconnect();
@@ -117,7 +117,7 @@ export function GithubActivity() {
     }
     let raf = 0;
     const t0 = performance.now();
-    const dur = 1300;
+    const dur = 1100;
     const tick = (now: number) => {
       const p = Math.min(1, (now - t0) / dur);
       setCount(Math.round((1 - Math.pow(1 - p, 3)) * data.total));
@@ -140,14 +140,12 @@ export function GithubActivity() {
     setTooltip({
       day,
       x: centerX,
-      y: flipBelow ? topY + elRect.height + 6 : topY - 6,
+      y: flipBelow ? topY + elRect.height + 8 : topY - 8,
       flipBelow,
     });
   };
 
   useEffect(() => {
-    // the API route caches upstream for an hour, so fetching on mount is
-    // effectively free — no need to gate it behind scroll observers
     let alive = true;
     const year = new Date().getFullYear();
     fetch(`/api/github?y=${year}`)
@@ -158,8 +156,8 @@ export function GithubActivity() {
         if (!days.length) throw new Error("empty");
         const totalCount = Number(
           d.total?.[String(year)] ??
-          d.total?.["lastYear"] ??
-          days.reduce((acc, cur) => acc + (cur.count || 0), 0)
+            d.total?.["lastYear"] ??
+            days.reduce((acc, cur) => acc + (cur.count || 0), 0)
         );
         setData({ total: totalCount, days });
       })
@@ -170,9 +168,9 @@ export function GithubActivity() {
           : [];
         if (fallbackDays.length > 0) {
           const fallbackTotal = Number(
-            (fallbackContributions.total as any)?.[String(year)] ??
-            (fallbackContributions.total as any)?.["lastYear"] ??
-            fallbackDays.reduce((acc, cur) => acc + (cur.count || 0), 0)
+            (fallbackContributions.total as Record<string, number>)?.[String(year)] ??
+              (fallbackContributions.total as Record<string, number>)?.["lastYear"] ??
+              fallbackDays.reduce((acc, cur) => acc + (cur.count || 0), 0)
           );
           setData({ total: fallbackTotal, days: fallbackDays });
         } else {
@@ -185,12 +183,23 @@ export function GithubActivity() {
   }, []);
 
   const year = new Date().getFullYear();
+  const todayStr = useMemo(
+    () =>
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date()),
+    []
+  );
+
   const days = useMemo(() => {
     const rawDays = data?.days ?? [];
     return [...rawDays].sort((a, b) => a.date.localeCompare(b.date));
   }, [data?.days]);
 
-  // group days into week columns (padding the first week to its weekday)
+  // Group days into Sunday-start week columns
   const weeks: Array<Day | null>[] = useMemo(() => {
     if (!days.length) return [];
     const firstWeekday = new Date(days[0].date + "T12:00:00Z").getUTCDay();
@@ -200,34 +209,52 @@ export function GithubActivity() {
     ];
     const result: Array<Day | null>[] = [];
     for (let i = 0; i < padded.length; i += 7) {
-      result.push(padded.slice(i, i + 7));
+      const slice = padded.slice(i, i + 7);
+      // Pad the final week to 7 rows so the grid stays a clean full rectangle
+      while (slice.length < 7) slice.push(null);
+      result.push(slice);
     }
     return result;
   }, [days]);
 
-  // month labels: mark the column where each month first appears in order
+  // Accurate month labels — skips a tiny trailing December prefix so Jan always appears cleanly
   const monthLabels: Array<string | null> = useMemo(() => {
     const labels: Array<string | null> = Array(weeks.length).fill(null);
     let lastMonth: number | null = null;
     let lastLabelCol = -99;
 
     weeks.forEach((week, col) => {
-      for (const day of week) {
-        if (!day) continue;
-        const m = Number(day.date.slice(5, 7)) - 1;
-        if (lastMonth === null) {
-          lastMonth = m;
-          labels[col] = MONTHS[m];
-          lastLabelCol = col;
-          break;
-        } else if (m !== lastMonth) {
-          lastMonth = m;
-          // Place label if at least 2 columns away from previous label and not at the very last column
+      // Pick the dominant month of the week column (the majority of its non-null days)
+      const firstDay = week.find((d) => d !== null);
+      if (!firstDay) return;
+      const monthCounts = new Map<number, number>();
+      for (const d of week) {
+        if (!d) continue;
+        const m = Number(d.date.slice(5, 7)) - 1;
+        monthCounts.set(m, (monthCounts.get(m) ?? 0) + 1);
+      }
+      // If a new month starts in this column and it's not col 0 with <= 4 days of prior year
+      const colMonth = Number(firstDay.date.slice(5, 7)) - 1;
+      const daysInCol = Array.from(monthCounts.values()).reduce((a, b) => a + b, 0);
+      const hasNewMonth = Array.from(monthCounts.keys()).some((m) => lastMonth !== null && m !== lastMonth);
+
+      if (lastMonth === null) {
+        if (col === 0 && monthCounts.size > 1 && daysInCol <= 7) {
+          // Wait for col 1 (e.g. Jan) instead of stamping a tiny partial prior-Dec
+          lastMonth = colMonth;
+          return;
+        }
+        lastMonth = colMonth;
+        labels[col] = MONTHS[colMonth];
+        lastLabelCol = col;
+      } else if (hasNewMonth) {
+        const nextM = Array.from(monthCounts.keys()).find((m) => m !== lastMonth);
+        if (nextM !== undefined) {
+          lastMonth = nextM;
           if (col - lastLabelCol >= 2 && col < weeks.length - 1) {
-            labels[col] = MONTHS[m];
+            labels[col] = MONTHS[nextM];
             lastLabelCol = col;
           }
-          break;
         }
       }
     });
@@ -235,21 +262,19 @@ export function GithubActivity() {
     return labels;
   }, [weeks]);
 
-  const columns = Math.max(weeks.length, 1);
-  const gridTemplate = `repeat(${columns}, ${CELL}px)`;
+  const columns = Math.max(weeks.length, 52);
+  const gridTemplate = `repeat(${columns}, minmax(0, 1fr))`;
 
   return (
-    <section id="github" aria-label="GitHub activity" className="scroll-mt-20 py-20 sm:py-28">
+    <section id="github" aria-label="GitHub activity" className="mood-studio scroll-mt-20 py-20 sm:py-28">
       <HairLine />
-      <div className="mx-auto max-w-content px-5 sm:px-8">
-        <p className="mb-3 text-xs font-medium uppercase tracking-[0.22em] text-accent">
-          GitHub · Live
-        </p>
-        <h2 className="text-balance font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+      <div className="mx-auto mt-14 max-w-content px-5 sm:mt-20 sm:px-8">
+        <p className="editorial-kicker mb-3">GitHub · Live</p>
+        <h2 className="editorial-heading text-balance">
           <MaskReveal delay={0.08}>
             <InkFill>
               Consistent by{" "}
-              <span className="relative inline-block font-serif font-medium text-accent">
+              <span className="relative inline-block font-serif font-medium italic text-accent">
                 habit
                 <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.5} />
               </span>
@@ -262,7 +287,7 @@ export function GithubActivity() {
           something.
         </p>
 
-        <div ref={panelRef} className="rounded-2xl border border-line bg-panel/50 p-5 sm:p-6">
+        <div ref={panelRef} className="editorial-surface rounded-[22px] p-5 sm:p-6">
           {failed ? (
             <p className="py-8 text-center text-sm text-muted">
               GitHub is not responding right now —{" "}
@@ -278,45 +303,44 @@ export function GithubActivity() {
             </p>
           ) : (
             <>
-              <p className="font-display text-lg font-bold text-ink sm:text-xl" aria-live="polite">
-                {data ? (
-                  <>
-                    {count.toLocaleString("en-IN")}{" "}
-                    <span className="font-medium text-muted">
-                      contributions in {year}
-                    </span>
-                  </>
-                ) : (
-                  <span className="inline-block h-6 w-52 animate-pulse rounded-md bg-line/70" />
-                )}
-              </p>
-
-              <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <p className="font-display text-lg font-bold text-ink sm:text-xl" aria-live="polite">
+                  {data ? (
+                    <>
+                      {count.toLocaleString("en-IN")}{" "}
+                      <span className="font-medium text-muted">
+                        contributions in {year}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="inline-block h-6 w-52 animate-pulse rounded-md bg-line/70" />
+                  )}
+                </p>
                 <CodingStatus />
               </div>
 
               <div
                 ref={scrollWrapperRef}
-                className="scroll-contain mt-5 overflow-x-auto pb-1 [scrollbar-width:thin]"
+                className="scroll-contain mt-5 overflow-x-auto px-1 py-2 [scrollbar-width:thin] sm:-mx-1"
               >
                 <div
                   ref={gridWrapperRef}
                   onMouseLeave={() => setTooltip(null)}
-                  style={{ width: columns * (CELL + GAP) - GAP }}
-                  className="relative select-none"
+                  className="relative w-full min-w-[780px] select-none"
                 >
-                  {/* month labels */}
+                  {/* Month labels aligned directly to full-width grid columns */}
                   <div
-                    className="mb-1.5 grid text-left text-[10px] font-medium text-muted"
+                    className="mb-2 grid text-left font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-muted"
                     style={{ gridTemplateColumns: gridTemplate, columnGap: GAP }}
                   >
                     {monthLabels.map((label, i) => (
-                      <span key={i} className="h-4 whitespace-nowrap">
+                      <span key={i} className="h-3.5 overflow-visible whitespace-nowrap">
                         {label ?? ""}
                       </span>
                     ))}
                   </div>
-                  {/* the calendar */}
+
+                  {/* Full-width edge-to-edge calendar grid (zero right gap, zero clipped edges) */}
                   <div
                     className="grid grid-rows-7"
                     style={{
@@ -332,50 +356,40 @@ export function GithubActivity() {
                       (week, w) =>
                         week.map((day, d) => {
                           const key = `${year}-${w}-${d}`;
-                          const delay = instant ? 0 : Math.min(w * 14 + d * 8, 850);
-                          // the cascade only starts once the panel is on screen —
-                          // gated by the same IO that drives the count-up
+                          const delay = instant ? 0 : Math.min(w * 6 + d * 4, 340);
                           const cellAnim = shown
-                            ? "animate-[cell-in_.35s_cubic-bezier(0.22,1,0.36,1)_both]"
+                            ? "animate-[cell-in_.32s_cubic-bezier(0.22,1,0.36,1)_both]"
                             : "opacity-0";
-                          if (!day)
+
+                          if (!day) {
                             return (
                               <span
                                 key={key}
-                                className={`rounded-[3px] ${cellAnim}`}
-                                style={{ width: CELL, height: CELL, animationDelay: `${delay}ms` }}
-                              >
-                                <span className="block" style={{ width: CELL, height: CELL }} />
-                              </span>
+                                aria-hidden="true"
+                                className="aspect-square w-full"
+                              />
                             );
+                          }
 
-                          const todayStr = new Intl.DateTimeFormat("en-CA", {
-                            timeZone: "Asia/Kolkata",
-                            year: "numeric",
-                            month: "2-digit",
-                            day: "2-digit",
-                          }).format(new Date());
                           const isToday = day.date === todayStr;
-
                           const label = data ? cellCountLabel(day.count) : null;
 
                           return (
                             <span
                               key={key}
-                              className={cellAnim}
-                              style={{ width: CELL, height: CELL, animationDelay: `${delay}ms` }}
+                              className={`aspect-square w-full ${cellAnim}`}
+                              style={{ animationDelay: `${delay}ms` }}
                             >
                               <span
                                 onMouseEnter={(e) => showTooltip(day, e.currentTarget)}
                                 onTouchStart={(e) => showTooltip(day, e.currentTarget)}
-                                className={`relative flex items-center justify-center rounded-[3px] transition-all duration-150 cursor-pointer ${
+                                className={`relative flex size-full cursor-pointer items-center justify-center rounded-[3px] transition-all duration-150 ${
                                   data ? LEVEL_BG[Math.min(day.level, 4)] : "bg-line/40"
                                 } ${
                                   isToday
-                                    ? "ring-1 ring-accent ring-offset-1 ring-offset-panel shadow-[0_0_8px_rgba(var(--accent-rgb),0.5)]"
+                                    ? "ring-1 ring-accent ring-offset-1 ring-offset-panel"
                                     : ""
                                 } hover:z-20 hover:scale-125 hover:ring-2 hover:ring-accent`}
-                                style={{ width: CELL, height: CELL }}
                               >
                                 {label !== null && (
                                   <span
@@ -392,20 +406,23 @@ export function GithubActivity() {
                     )}
                   </div>
 
-                  {/* interactive floating commit tooltip */}
+                  {/* Interactive floating commit tooltip */}
                   {tooltip && (
                     <div
                       className={`pointer-events-none absolute z-30 transition-transform duration-75 ease-out ${
                         tooltip.flipBelow ? "-translate-x-1/2 translate-y-0" : "-translate-x-1/2 -translate-y-full"
                       }`}
                       style={{
-                        left: Math.max(75, Math.min(columns * (CELL + GAP) - 75, tooltip.x)),
+                        left: Math.max(
+                          76,
+                          Math.min((gridWrapperRef.current?.clientWidth ?? 800) - 76, tooltip.x)
+                        ),
                         top: tooltip.y,
                       }}
                     >
                       <div className="whitespace-nowrap rounded-lg border border-line bg-panel/95 px-3 py-1.5 shadow-2xl backdrop-blur-md">
                         <p className="text-xs font-semibold leading-tight text-ink">
-                          <span className={tooltip.day.count > 0 ? "text-accent font-bold" : "text-muted"}>
+                          <span className={tooltip.day.count > 0 ? "font-bold text-accent" : "text-muted"}>
                             {tooltip.day.count === 0
                               ? "No commits"
                               : `${tooltip.day.count} ${tooltip.day.count === 1 ? "commit" : "commits"}`}

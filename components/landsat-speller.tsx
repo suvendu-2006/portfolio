@@ -3,8 +3,7 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
-import QRCode from "qrcode";
-import { landsatCatalog, LandsatItem } from "@/data/landsat";
+import { landsatCatalog } from "@/data/landsat";
 import { Reveal } from "@/components/reveal";
 import { HairLine } from "@/components/hairline";
 import { MaskReveal } from "@/components/mask-reveal";
@@ -246,6 +245,7 @@ export function LandsatSpeller({
     setIsQrModalOpen(true);
     try {
       const shareUrl = getShareUrl();
+      const QRCode = (await import("qrcode")).default;
       const dataUrl = await QRCode.toDataURL(shareUrl, {
         width: 320,
         margin: 2,
@@ -493,7 +493,7 @@ export function LandsatSpeller({
         <div className="mt-5 sm:mt-6 flex flex-col items-center">
           <form
             onSubmit={handleSubmit}
-            className="flex w-full max-w-md sm:max-w-lg items-center rounded-2xl border border-line bg-panel/95 p-1.5 sm:p-2 shadow-xl backdrop-blur-md transition-all focus-within:border-accent/90 focus-within:ring-2 focus-within:ring-accent/40"
+            className="flex w-full max-w-md sm:max-w-lg flex-wrap sm:flex-nowrap items-center gap-1.5 rounded-2xl border border-line bg-panel/95 p-2 shadow-xl backdrop-blur-md transition-all focus-within:border-accent/90 focus-within:ring-2 focus-within:ring-accent/40"
           >
             <input
               type="text"
@@ -506,31 +506,108 @@ export function LandsatSpeller({
               }}
               placeholder="Type your name…"
               maxLength={16}
-              className="min-w-0 flex-1 bg-transparent px-3.5 sm:px-5 py-2 font-mono text-base sm:text-lg tracking-wide text-ink placeholder:text-muted/40 focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent px-3 sm:px-4 py-2 font-mono text-base sm:text-lg tracking-wide text-ink placeholder:text-muted/40 focus:outline-none"
             />
 
             <button
               type="submit"
-              className="rounded-xl border border-line/80 bg-panel px-4 sm:px-5 py-2 text-xs sm:text-sm font-semibold text-ink hover:border-accent hover:bg-bg hover:text-accent transition-colors"
+              className="h-10 shrink-0 rounded-xl border border-line/80 bg-panel px-4 sm:px-5 text-xs sm:text-sm font-semibold text-ink hover:border-accent hover:bg-bg hover:text-accent transition-colors"
             >
               Enter
             </button>
 
-            {/* Download Banner Button */}
-            <button
-              type="button"
-              onClick={handleDownload}
-              disabled={isExporting || cards.length === 0}
-              className="ml-1.5 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-line/80 bg-panel text-muted hover:border-accent hover:bg-bg hover:text-ink transition-colors disabled:opacity-40"
-              title="Download satellite strip banner (PNG)"
-              aria-label="Download banner image"
-            >
-              {isExporting ? (
-                <svg className="h-4 w-4 animate-spin text-accent" viewBox="0 0 24 24" fill="none">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+            <div className="flex w-full sm:w-auto items-center justify-center gap-1.5 pt-0.5 sm:pt-0">
+              {/* Download Banner Button */}
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={isExporting || cards.length === 0}
+                className="flex h-10 flex-1 sm:flex-none sm:w-10 items-center justify-center rounded-xl border border-line/80 bg-panel text-muted hover:border-accent hover:bg-bg hover:text-ink transition-colors disabled:opacity-40"
+                title="Download satellite strip banner (PNG)"
+                aria-label="Download banner image"
+              >
+                {isExporting ? (
+                  <svg className="h-4 w-4 animate-spin text-accent" viewBox="0 0 24 24" fill="none">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                  </svg>
+                ) : (
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                )}
+              </button>
+
+              {/* Shuffle Variations Button */}
+              <button
+                type="button"
+                onClick={shuffleAll}
+                disabled={cards.length === 0}
+                className="flex h-10 flex-1 sm:flex-none sm:w-10 items-center justify-center rounded-xl border border-line/80 bg-panel text-muted transition-colors enabled:hover:border-accent enabled:hover:bg-bg enabled:hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                title="Shuffle all letter variations"
+                aria-label="Shuffle variations"
+              >
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M16 3h5v5" />
+                  <path d="M4 20L21 3" />
+                  <path d="M21 16v5h-5" />
+                  <path d="M15 15l6 6" />
+                  <path d="M4 4l5 5" />
                 </svg>
-              ) : (
+              </button>
+
+              {/* Inline 1-click Copy Share Link Button */}
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                disabled={cards.length === 0}
+                className={`flex h-10 flex-1 sm:flex-none sm:w-10 items-center justify-center rounded-xl border bg-panel transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                  isCopied
+                    ? "border-accent text-accent"
+                    : "border-line/80 text-muted enabled:hover:border-accent enabled:hover:bg-bg enabled:hover:text-ink"
+                }`}
+                title={isCopied ? "Link copied!" : "Copy shareable link"}
+                aria-label="Copy shareable link"
+              >
+                {isCopied ? (
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                ) : (
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                  </svg>
+                )}
+              </button>
+
+              {/* QR Code Share Button */}
+              <button
+                type="button"
+                onClick={handleOpenQr}
+                disabled={cards.length === 0}
+                className="flex h-10 flex-1 sm:flex-none sm:w-10 items-center justify-center rounded-xl border border-line/80 bg-panel text-muted transition-colors enabled:hover:border-accent enabled:hover:bg-bg enabled:hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                title="Generate QR code to share"
+                aria-label="Generate QR code"
+              >
                 <svg
                   className="h-4 w-4"
                   viewBox="0 0 24 24"
@@ -540,97 +617,18 @@ export function LandsatSpeller({
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="6" y="6" width="1" height="1" fill="currentColor" stroke="none" />
+                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="17" y="6" width="1" height="1" fill="currentColor" stroke="none" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                  <rect x="6" y="17" width="1" height="1" fill="currentColor" stroke="none" />
+                  <path d="M14 14h2v2h-2z" fill="currentColor" stroke="none" />
+                  <path d="M19 14v3" />
+                  <path d="M14 20h6" />
                 </svg>
-              )}
-            </button>
-
-            {/* Shuffle Variations Button */}
-            <button
-              type="button"
-              onClick={shuffleAll}
-              disabled={cards.length === 0}
-              className="ml-1.5 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-line/80 bg-panel text-muted transition-colors enabled:hover:border-accent enabled:hover:bg-bg enabled:hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-              title="Shuffle all letter variations"
-              aria-label="Shuffle variations"
-            >
-              <svg
-                className="h-3.5 w-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M16 3h5v5" />
-                <path d="M4 20L21 3" />
-                <path d="M21 16v5h-5" />
-                <path d="M15 15l6 6" />
-                <path d="M4 4l5 5" />
-              </svg>
-            </button>
-
-            {/* Inline 1-click Copy Share Link Button */}
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              disabled={cards.length === 0}
-              className={`ml-1.5 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border bg-panel transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                isCopied
-                  ? "border-accent text-accent"
-                  : "border-line/80 text-muted enabled:hover:border-accent enabled:hover:bg-bg enabled:hover:text-ink"
-              }`}
-              title={isCopied ? "Link copied!" : "Copy shareable link"}
-              aria-label="Copy shareable link"
-            >
-              {isCopied ? (
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              ) : (
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                </svg>
-              )}
-            </button>
-
-            {/* QR Code Share Button */}
-            <button
-              type="button"
-              onClick={handleOpenQr}
-              disabled={cards.length === 0}
-              className="ml-1.5 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-line/80 bg-panel text-muted transition-colors enabled:hover:border-accent enabled:hover:bg-bg enabled:hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-              title="Generate QR code to share"
-              aria-label="Generate QR code"
-            >
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                {/* Top-left corner marker */}
-                <rect x="3" y="3" width="7" height="7" rx="1.5" />
-                <rect x="6" y="6" width="1" height="1" fill="currentColor" stroke="none" />
-                {/* Top-right corner marker */}
-                <rect x="14" y="3" width="7" height="7" rx="1.5" />
-                <rect x="17" y="6" width="1" height="1" fill="currentColor" stroke="none" />
-                {/* Bottom-left corner marker */}
-                <rect x="3" y="14" width="7" height="7" rx="1.5" />
-                <rect x="6" y="17" width="1" height="1" fill="currentColor" stroke="none" />
-                {/* QR payload dots */}
-                <path d="M14 14h2v2h-2z" fill="currentColor" stroke="none" />
-                <path d="M19 14v3" />
-                <path d="M14 20h6" />
-              </svg>
-            </button>
+              </button>
+            </div>
           </form>
 
           {/* Selected Card Location & Coordinates Display */}
@@ -731,6 +729,9 @@ export function LandsatSpeller({
           onClick={() => setIsQrModalOpen(false)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Shareable QR code"
             className="relative w-full max-w-sm rounded-2xl border border-line bg-panel p-6 shadow-2xl transition-all"
             onClick={(e) => e.stopPropagation()}
           >

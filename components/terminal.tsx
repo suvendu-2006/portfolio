@@ -267,8 +267,9 @@ export function Terminal() {
       {open ? (
         <div
           role="dialog"
+          aria-modal="true"
           aria-label="Terminal"
-          className="fixed left-1/2 top-4 z-[110] w-[min(680px,92vw)] -translate-x-1/2 overflow-hidden rounded-xl border border-line bg-[#0b0b0d]/97 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-md"
+          className="fixed left-1/2 top-20 z-[125] w-[min(680px,92vw)] -translate-x-1/2 overflow-hidden rounded-xl border border-line bg-[#0b0b0d]/95 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-md"
         >
           {/* title bar */}
           <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">

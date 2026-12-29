@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getStudioSettings, hydrateStudioSettings, subscribeStudio, type StudioModeId } from "@/lib/scene-studio";
 
 const SECTIONS = [
   { id: "projects", index: "01", label: "Projects" },
@@ -10,9 +11,16 @@ const SECTIONS = [
   { id: "constellation", index: "05", label: "Constellation" },
 ] as const;
 
-/** Minimal right-edge section progress dial (desktop xl+). */
+/** Minimal right-edge section progress dial (Mode 1 Classic desktop xl+). */
 export function SectionRail() {
   const [active, setActive] = useState<string>("projects");
+  const [studioMode, setStudioMode] = useState<StudioModeId>("classic");
+
+  useEffect(() => {
+    const { settings } = hydrateStudioSettings();
+    setStudioMode(settings.mode);
+    return subscribeStudio((s) => setStudioMode(s.mode));
+  }, []);
 
   useEffect(() => {
     let raf = 0;
@@ -48,6 +56,8 @@ export function SectionRail() {
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
+
+  if (studioMode === "studio") return null;
 
   return (
     <nav

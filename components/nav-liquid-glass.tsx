@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { NavBackdropCapturer } from "@/lib/nav-backdrop-capture";
+import { subscribeStudio } from "@/lib/scene-studio";
+import { subscribeCustomPhotos } from "@/lib/custom-photos";
 
 export interface NavPillBox {
   left: number;
@@ -571,6 +573,40 @@ export function NavLiquidGlass({
     wakeLoopRef.current?.();
   }, [isLight]);
 
+  // Refresh WebGL2 Liquid Glass backdrop texture immediately when Scene Studio switches
+  // scene, shader, framing, darken, or blur (plus short recapture after image decode)
+  useEffect(() => {
+    let t1: ReturnType<typeof setTimeout> | null = null;
+    let t2: ReturnType<typeof setTimeout> | null = null;
+    const trigger = () => {
+      dirtySceneRef.current = true;
+      lastSceneCaptureRef.current = 0;
+      lastHeroOnlyRef.current = null;
+      dirtyTextRef.current = true;
+      wakeLoopRef.current?.();
+    };
+    const unsub = subscribeStudio(() => {
+      trigger();
+      if (t1) clearTimeout(t1);
+      if (t2) clearTimeout(t2);
+      t1 = setTimeout(trigger, 140);
+      t2 = setTimeout(trigger, 480);
+    });
+    const unsubPhotos = subscribeCustomPhotos(() => {
+      trigger();
+      if (t1) clearTimeout(t1);
+      t1 = setTimeout(trigger, 120);
+    });
+    window.addEventListener("shuv:studio-media-ready", trigger);
+    return () => {
+      unsub();
+      unsubPhotos();
+      window.removeEventListener("shuv:studio-media-ready", trigger);
+      if (t1) clearTimeout(t1);
+      if (t2) clearTimeout(t2);
+    };
+  }, []);
+
   useEffect(() => {
     // Only re-capture backdrop when header transitions from hidden -> visible,
     // NOT on every link/pill hover (hovering never changes pixels behind the header).
@@ -663,15 +699,18 @@ export function NavLiquidGlass({
         wakeLoopRef.current?.();
       }
     };
+    let cachedSkyEl: HTMLElement | null = null;
     const markScrollDirty = () => {
       if (stateRef.current.headerHidden) return;
       const now = performance.now();
-      const skyEl = document.querySelector<HTMLElement>(".sky");
-      const heroOnly = Boolean(skyEl && skyEl.getBoundingClientRect().bottom > 84);
+      if (!cachedSkyEl || !cachedSkyEl.isConnected) {
+        cachedSkyEl = document.querySelector<HTMLElement>(".sky");
+      }
+      const heroOnly = Boolean(cachedSkyEl && cachedSkyEl.getBoundingClientRect().bottom > 84);
       if (heroOnly && lastHeroOnlyRef.current === true) {
         return;
       }
-      if (now - lastSceneCaptureRef.current >= 65 || heroOnly !== lastHeroOnlyRef.current) {
+      if (now - lastSceneCaptureRef.current >= 75 || heroOnly !== lastHeroOnlyRef.current) {
         dirtySceneRef.current = true;
         wakeLoopRef.current?.();
       }
@@ -682,7 +721,12 @@ export function NavLiquidGlass({
           dirtySceneRef.current = true;
           wakeLoopRef.current?.();
         }
-      }, 90);
+      }, 95);
+    };
+    const markLayoutOnlyDirty = () => {
+      dirtyLayoutRef.current = true;
+      dirtyTextRef.current = true;
+      wakeLoopRef.current?.();
     };
     const markResizeDirty = () => {
       dirtySceneRef.current = true;
@@ -698,6 +742,7 @@ export function NavLiquidGlass({
     contEl.addEventListener("focusout", onFocusOut);
     window.addEventListener("scroll", markScrollDirty, { passive: true });
     window.addEventListener("resize", markResizeDirty);
+    window.addEventListener("shuv:nav-layout-dirty", markLayoutOnlyDirty);
     window.addEventListener("load", markResizeDirty, { once: true });
     return () => {
       contEl.removeEventListener("pointermove", onMove);
@@ -706,6 +751,7 @@ export function NavLiquidGlass({
       contEl.removeEventListener("focusout", onFocusOut);
       window.removeEventListener("scroll", markScrollDirty);
       window.removeEventListener("resize", markResizeDirty);
+      window.removeEventListener("shuv:nav-layout-dirty", markLayoutOnlyDirty);
       window.removeEventListener("load", markResizeDirty);
       if (sceneSnapTimerRef.current) {
         clearTimeout(sceneSnapTimerRef.current);
@@ -810,7 +856,8 @@ export function NavLiquidGlass({
     const sceneTex = makeTex();
     const textTex = makeTex();
 
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const maxDpr = window.innerWidth < 768 ? 1.5 : 2;
+    const dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
     let cssW = 320;
     let cssH = 56;
     let pw = 0;

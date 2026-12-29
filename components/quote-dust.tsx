@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react";
 import { phelpsQuotes } from "@/data/content";
 
-const STEP = 1.5; // Fine-grained sampling for dense, silky dust particles
 const HOLD_MS = 2000; // Hold crisp text for 2 seconds before switching
 const TRANSITION_MS = 1800; // Total duration of overlapping dust transition
 
@@ -62,17 +61,19 @@ export function QuoteDust({ author }: { author: string }) {
       );
     };
 
-    const getInk = () => {
-      return isLightMode() ? "rgb(24, 24, 27)" : "rgb(244, 244, 245)";
-    };
+    let cachedInk = isLightMode() ? "rgb(24, 24, 27)" : "rgb(244, 244, 245)";
+    let cachedFontFamily = `"Playfair Display", Georgia, serif`;
 
-    const getFontFamily = () => {
+    const refreshThemeAndFontCache = () => {
+      cachedInk = isLightMode() ? "rgb(24, 24, 27)" : "rgb(244, 244, 245)";
       const rawFamily =
         getComputedStyle(canvas).getPropertyValue("--font-serif") ||
         getComputedStyle(document.documentElement).getPropertyValue("--font-serif") ||
         "Georgia, serif";
       const first = rawFamily.split(",")[0].trim().replace(/^['"]|['"]$/g, "");
-      return first ? `"${first}", "Playfair Display", Georgia, serif` : `"Playfair Display", Georgia, serif`;
+      cachedFontFamily = first
+        ? `"${first}", "Playfair Display", Georgia, serif`
+        : `"Playfair Display", Georgia, serif`;
     };
 
     let width = 320;
@@ -88,17 +89,15 @@ export function QuoteDust({ author }: { author: string }) {
     let incomingParticles: IncomingParticle[] = [];
 
     let phase: "hold" | "transition" = "hold";
-    let holdUntil = performance.now() + HOLD_MS;
+    let holdTimer = 0;
     let transStart = 0;
 
     let raf = 0;
     let disposed = false;
-    let inView = true;
-    let lastTick = performance.now();
+    let inView = false;
 
     const setFont = () => {
-      const family = getFontFamily();
-      ctx.font = `italic 400 ${fontSize}px ${family}`;
+      ctx.font = `italic 400 ${fontSize}px ${cachedFontFamily}`;
     };
 
     const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -125,7 +124,7 @@ export function QuoteDust({ author }: { author: string }) {
       if (alpha <= 0 || !quotesData[quoteIdx]) return;
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-      ctx.fillStyle = getInk();
+      ctx.fillStyle = cachedInk;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       setFont();
@@ -138,10 +137,19 @@ export function QuoteDust({ author }: { author: string }) {
       ctx.restore();
     };
 
+    const clearHoldTimer = () => {
+      if (holdTimer) {
+        window.clearTimeout(holdTimer);
+        holdTimer = 0;
+      }
+    };
+
     const setup = () => {
+      refreshThemeAndFontCache();
       const newWidth = canvas.clientWidth || (canvas.parentElement?.clientWidth ?? 320);
       width = Math.max(280, newWidth);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, width < 640 ? 1.5 : 2);
+      const sampleStep = width < 640 ? 2.1 : 1.65;
 
       fontSize = Math.round(Math.max(16, Math.min(21, width * 0.036)));
       lineHeight = Math.round(fontSize * 1.72);
@@ -173,7 +181,7 @@ export function QuoteDust({ author }: { author: string }) {
 
         const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
         const targets: ParticleTarget[] = [];
-        const step = STEP * dpr;
+        const step = sampleStep * dpr;
 
         for (let y = 0; y < canvas.height; y += step) {
           for (let x = 0; x < canvas.width; x += step) {
@@ -195,15 +203,29 @@ export function QuoteDust({ author }: { author: string }) {
       ctx.clearRect(0, 0, width, cssH);
     };
 
+    const scheduleHold = () => {
+      clearHoldTimer();
+      phase = "hold";
+      ctx.clearRect(0, 0, width, cssH);
+      drawCrisp(curIdx, 1);
+      if (disposed || document.hidden || !inView) return;
+      holdTimer = window.setTimeout(() => {
+        holdTimer = 0;
+        if (!disposed && !document.hidden && inView) {
+          startTransition(performance.now());
+        }
+      }, HOLD_MS);
+    };
+
     const startTransition = (now: number) => {
+      clearHoldTimer();
       const outQuote = quotesData[curIdx];
       nextIdx = (curIdx + 1) % phelpsQuotes.length;
       const inQuote = quotesData[nextIdx];
 
       if (!outQuote || !inQuote) {
         curIdx = nextIdx;
-        phase = "hold";
-        holdUntil = now + HOLD_MS;
+        scheduleHold();
         return;
       }
 
@@ -232,164 +254,134 @@ export function QuoteDust({ author }: { author: string }) {
 
       transStart = now;
       phase = "transition";
+      if (!raf) raf = requestAnimationFrame(tick);
     };
 
     const tick = (now: number) => {
-      if (disposed) return;
-      lastTick = now;
-
-      if (document.hidden || !inView) {
-        raf = requestAnimationFrame(tick);
-        return;
-      }
+      raf = 0;
+      if (disposed || document.hidden || !inView || phase !== "transition") return;
 
       ctx.clearRect(0, 0, width, cssH);
-      ctx.fillStyle = getInk();
+      ctx.fillStyle = cachedInk;
 
-      if (phase === "hold") {
-        ctx.globalAlpha = 1;
-        drawCrisp(curIdx, 1);
-        if (now >= holdUntil) {
-          startTransition(now);
+      const elapsed = now - transStart;
+
+      // --- 1. OUTGOING QUOTE DISSOLVE ---
+      const crispOutFade = Math.max(0, 1 - easeInQuad(Math.min(1, elapsed / 400)));
+      if (crispOutFade > 0) {
+        drawCrisp(curIdx, crispOutFade);
+      }
+
+      for (const p of outgoingParticles) {
+        const localElapsed = elapsed - p.delay;
+        if (localElapsed > 0) {
+          const prog = Math.min(1, localElapsed / 1150);
+          const sweep = Math.pow(prog, 1.3);
+          const px = p.tx + p.vx * 70 * sweep + Math.sin(prog * 3.5 + p.seed) * 8;
+          const py = p.ty + p.vy * 32 * sweep - 16 * Math.pow(prog, 1.5);
+          const alpha = Math.max(0, Math.pow(1 - prog, 1.8));
+
+          if (alpha > 0.01) {
+            ctx.globalAlpha = alpha;
+            ctx.fillRect(px, py, 1.5, 1.5);
+          }
+        } else {
+          const preAlpha = Math.max(0, 1 - elapsed / 400);
+          if (preAlpha > 0.01) {
+            ctx.globalAlpha = preAlpha;
+            ctx.fillRect(p.tx, p.ty, 1.5, 1.5);
+          }
         }
-      } else {
-        // phase === "transition"
-        const elapsed = now - transStart;
+      }
 
-        // --- 1. OUTGOING QUOTE DISSOLVE ---
-        // Crisp text of outgoing quote gently fades out in the first 400ms
-        const crispOutFade = Math.max(0, 1 - easeInQuad(Math.min(1, elapsed / 400)));
-        if (crispOutFade > 0) {
-          drawCrisp(curIdx, crispOutFade);
-        }
+      // --- 2. INCOMING QUOTE ASSEMBLY ---
+      const inElapsed = elapsed - 260;
+      if (inElapsed > 0) {
+        const inTotalProg = Math.min(1, inElapsed / 1400);
+        const inEase = easeOutCubic(inTotalProg);
 
-        // Outgoing dust particles drift and disperse upward and outward
-        for (const p of outgoingParticles) {
-          const localElapsed = elapsed - p.delay;
-          if (localElapsed > 0) {
-            const prog = Math.min(1, localElapsed / 1150);
-            const sweep = Math.pow(prog, 1.3);
-            const px = p.tx + p.vx * 70 * sweep + Math.sin(prog * 3.5 + p.seed) * 8;
-            const py = p.ty + p.vy * 32 * sweep - 16 * Math.pow(prog, 1.5);
-            const alpha = Math.max(0, Math.pow(1 - prog, 1.8));
+        for (const p of incomingParticles) {
+          const localIn = Math.max(0, Math.min(1, (inElapsed - p.delay) / 950));
+          const e = easeOutCubic(localIn);
 
-            if (alpha > 0.01) {
-              ctx.globalAlpha = alpha;
-              ctx.fillRect(px, py, 1.5, 1.5);
-            }
-          } else {
-            // Particle holds until staggered dissolve wave sweeps through
-            const preAlpha = Math.max(0, 1 - elapsed / 400);
-            if (preAlpha > 0.01) {
-              ctx.globalAlpha = preAlpha;
-              ctx.fillRect(p.tx, p.ty, 1.5, 1.5);
-            }
+          const curX = p.tx + (p.origX - p.tx) * (1 - e);
+          const curY = p.ty + (p.origY - p.ty) * (1 - e);
+
+          const pFadeIn = Math.min(1, e * 1.5);
+          const pFadeOut = Math.max(0, 1 - Math.max(0, (inEase - 0.45) / 0.55));
+          const pAlpha = pFadeIn * pFadeOut;
+
+          if (pAlpha > 0.01) {
+            ctx.globalAlpha = pAlpha;
+            ctx.fillRect(curX, curY, 1.5, 1.5);
           }
         }
 
-        // --- 2. INCOMING QUOTE ASSEMBLY (Seamlessly overlapping!) ---
-        // Incoming particles start converging at 260ms into the transition
-        const inElapsed = elapsed - 260;
-        if (inElapsed > 0) {
-          const inTotalProg = Math.min(1, inElapsed / 1400);
-          const inEase = easeOutCubic(inTotalProg);
-
-          for (const p of incomingParticles) {
-            const localIn = Math.max(0, Math.min(1, (inElapsed - p.delay) / 950));
-            const e = easeOutCubic(localIn);
-
-            const curX = p.tx + (p.origX - p.tx) * (1 - e);
-            const curY = p.ty + (p.origY - p.ty) * (1 - e);
-
-            // Particles fade in smoothly as they approach, then fade out as crisp text solidifies
-            const pFadeIn = Math.min(1, e * 1.5);
-            const pFadeOut = Math.max(0, 1 - Math.max(0, (inEase - 0.45) / 0.55));
-            const pAlpha = pFadeIn * pFadeOut;
-
-            if (pAlpha > 0.01) {
-              ctx.globalAlpha = pAlpha;
-              ctx.fillRect(curX, curY, 1.5, 1.5);
-            }
-          }
-
-          // Crisp text of incoming quote materializes smoothly as particles converge
-          const crispInAlpha = Math.max(0, Math.min(1, (inEase - 0.35) / 0.65));
-          if (crispInAlpha > 0) {
-            drawCrisp(nextIdx, Math.pow(crispInAlpha, 1.3));
-          }
+        const crispInAlpha = Math.max(0, Math.min(1, (inEase - 0.35) / 0.65));
+        if (crispInAlpha > 0) {
+          drawCrisp(nextIdx, Math.pow(crispInAlpha, 1.3));
         }
+      }
 
-        ctx.globalAlpha = 1;
+      ctx.globalAlpha = 1;
 
-        // Transition completes at TRANSITION_MS
-        if (elapsed >= TRANSITION_MS) {
-          curIdx = nextIdx;
-          if (srRef.current) srRef.current.textContent = phelpsQuotes[curIdx];
-          phase = "hold";
-          holdUntil = now + HOLD_MS;
-          outgoingParticles = [];
-          incomingParticles = [];
-          ctx.globalAlpha = 1;
-          drawCrisp(curIdx, 1);
-        }
+      if (elapsed >= TRANSITION_MS) {
+        curIdx = nextIdx;
+        if (srRef.current) srRef.current.textContent = phelpsQuotes[curIdx];
+        outgoingParticles = [];
+        incomingParticles = [];
+        scheduleHold();
+        return;
       }
 
       raf = requestAnimationFrame(tick);
     };
 
-    // Viewport intersection observer: only animate when in or near viewport
+    // Viewport intersection observer: zero CPU/GPU work when scrolled away
     let observer: IntersectionObserver | null = null;
     if (typeof IntersectionObserver !== "undefined") {
       observer = new IntersectionObserver(
         ([entry]) => {
           inView = entry.isIntersecting;
-          if (inView) {
+          if (inView && !document.hidden) {
+            if (phase === "hold" && !holdTimer) {
+              scheduleHold();
+            } else if (phase === "transition" && !raf) {
+              raf = requestAnimationFrame(tick);
+            }
+          } else {
+            clearHoldTimer();
             cancelAnimationFrame(raf);
-            raf = requestAnimationFrame(tick);
+            raf = 0;
           }
         },
         { rootMargin: "150px" }
       );
       observer.observe(canvas);
+    } else {
+      inView = true;
     }
 
-    // Tab visibility recovery: instantly resume crisp text and restart timer
+    // Tab visibility recovery: pause cleanly when hidden, resume crisp quote when visible
     const onVisibilityChange = () => {
-      if (document.hidden) return;
-      const now = performance.now();
-      holdUntil = now + HOLD_MS;
-      phase = "hold";
+      if (document.hidden) {
+        clearHoldTimer();
+        cancelAnimationFrame(raf);
+        raf = 0;
+        return;
+      }
       outgoingParticles = [];
       incomingParticles = [];
       cancelAnimationFrame(raf);
-      ctx.clearRect(0, 0, width, cssH);
-      drawCrisp(curIdx, 1);
-      raf = requestAnimationFrame(tick);
+      raf = 0;
+      scheduleHold();
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("focus", onVisibilityChange);
 
-    // Watchdog timer: checks every 1000ms. If rAF ever stalls, revives it seamlessly.
-    const watchdogInterval = window.setInterval(() => {
-      if (disposed) return;
-      if (!document.hidden && inView) {
-        const timeSinceLastTick = performance.now() - lastTick;
-        if (timeSinceLastTick > 700) {
-          const now = performance.now();
-          holdUntil = now + HOLD_MS;
-          phase = "hold";
-          outgoingParticles = [];
-          incomingParticles = [];
-          cancelAnimationFrame(raf);
-          ctx.clearRect(0, 0, width, cssH);
-          drawCrisp(curIdx, 1);
-          raf = requestAnimationFrame(tick);
-        }
-      }
-    }, 1000);
-
     // Re-render immediately on theme change
     const themeObserver = new MutationObserver(() => {
+      refreshThemeAndFontCache();
       ctx.clearRect(0, 0, width, cssH);
       drawCrisp(curIdx, 1);
     });
@@ -424,6 +416,7 @@ export function QuoteDust({ author }: { author: string }) {
     if (reduced) {
       drawCrisp(curIdx, 1);
       const interval = setInterval(() => {
+        if (document.hidden || !inView) return;
         curIdx = (curIdx + 1) % phelpsQuotes.length;
         if (srRef.current) srRef.current.textContent = phelpsQuotes[curIdx];
         ctx.clearRect(0, 0, width, cssH);
@@ -433,7 +426,7 @@ export function QuoteDust({ author }: { author: string }) {
       return () => {
         disposed = true;
         clearInterval(interval);
-        clearInterval(watchdogInterval);
+        clearHoldTimer();
         observer?.disconnect();
         themeObserver.disconnect();
         document.removeEventListener("visibilitychange", onVisibilityChange);
@@ -444,10 +437,7 @@ export function QuoteDust({ author }: { author: string }) {
     }
 
     // Start with the first quote rendered crisply
-    drawCrisp(curIdx, 1);
-    phase = "hold";
-    holdUntil = performance.now() + HOLD_MS;
-    raf = requestAnimationFrame(tick);
+    scheduleHold();
 
     // When web fonts finish loading, update measurements cleanly
     if (document.fonts) {
@@ -465,7 +455,7 @@ export function QuoteDust({ author }: { author: string }) {
     return () => {
       disposed = true;
       cancelAnimationFrame(raf);
-      clearInterval(watchdogInterval);
+      clearHoldTimer();
       observer?.disconnect();
       themeObserver.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);

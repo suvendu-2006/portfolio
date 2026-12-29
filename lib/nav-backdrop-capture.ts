@@ -25,7 +25,8 @@ function computeCoverCrop(
   dstW: number,
   dstH: number,
   regionTop: number,
-  regionHeight: number
+  regionHeight: number,
+  alignY = 0.5
 ): CoverBox {
   const srcRatio = srcW / Math.max(1, srcH);
   const dstRatio = dstW / Math.max(1, dstH);
@@ -40,7 +41,7 @@ function computeCoverCrop(
     offsetX = (srcW - visW) * 0.5;
   } else {
     visH = srcW / dstRatio;
-    offsetY = (srcH - visH) * 0.5;
+    offsetY = (srcH - visH) * Math.max(0, Math.min(1, alignY));
   }
 
   const normTop = Math.max(0, Math.min(1, regionTop / Math.max(1, dstH)));
@@ -134,6 +135,72 @@ function drawSkyMediaToStrip(
   return false;
 }
 
+function drawStudioBackdropToStrip(
+  ctx: CanvasRenderingContext2D,
+  headerRect: DOMRect,
+  isLight: boolean
+): boolean {
+  const vw = window.innerWidth || headerRect.width;
+  const vh = window.innerHeight || 800;
+  const scaleX = SAMPLE_W / headerRect.width;
+  const scaleY = SAMPLE_H / headerRect.height;
+
+  const rootStyle = window.getComputedStyle(document.documentElement);
+  const framingRaw = parseFloat(rootStyle.getPropertyValue("--studio-framing") || "50");
+  const alignY = Number.isFinite(framingRaw) ? framingRaw / 100 : 0.5;
+  const darkenAlphaRaw = parseFloat(rootStyle.getPropertyValue("--studio-darken-alpha") || "0");
+  const darkenAlpha = Number.isFinite(darkenAlphaRaw) ? Math.max(0, Math.min(0.85, darkenAlphaRaw)) : 0;
+
+  const mediaImg = document.querySelector<HTMLImageElement>("img.studio-graded-media");
+  let drewImage = false;
+  if (mediaImg && mediaImg.complete && mediaImg.naturalWidth > 0) {
+    const crop = computeCoverCrop(
+      mediaImg.naturalWidth,
+      mediaImg.naturalHeight,
+      vw,
+      vh,
+      Math.max(0, headerRect.top),
+      headerRect.height,
+      alignY
+    );
+    const dx = -headerRect.left * scaleX;
+    const dw = vw * scaleX;
+    try {
+      ctx.drawImage(mediaImg, crop.sx, crop.sy, crop.sw, crop.sh, dx, 0, dw, SAMPLE_H);
+      drewImage = true;
+    } catch {
+      drewImage = false;
+    }
+  }
+
+  if (!drewImage) {
+    // Loading studio scene fallback before image decodes
+    const grad = ctx.createLinearGradient(0, 0, SAMPLE_W, 0);
+    if (isLight) {
+      grad.addColorStop(0, "rgb(250, 250, 249)");
+      grad.addColorStop(0.5, "rgb(236, 244, 242)");
+      grad.addColorStop(1, "rgb(250, 250, 249)");
+    } else {
+      grad.addColorStop(0, "rgb(14, 16, 22)");
+      grad.addColorStop(0.5, "rgb(24, 34, 42)");
+      grad.addColorStop(1, "rgb(12, 14, 20)");
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, SAMPLE_W, SAMPLE_H);
+  }
+
+  if (darkenAlpha > 0.01) {
+    ctx.fillStyle = isLight ? `rgba(15, 23, 42, ${darkenAlpha})` : `rgba(0, 0, 0, ${darkenAlpha})`;
+    ctx.fillRect(0, 0, SAMPLE_W, SAMPLE_H);
+  }
+
+  // Reflect .studio-scroll-scrim top optical backing accurately for Liquid Glass luma/contrast
+  ctx.fillStyle = isLight ? "rgba(250, 250, 249, 0.56)" : "rgba(10, 10, 11, 0.38)";
+  ctx.fillRect(0, 0, SAMPLE_W, SAMPLE_H);
+
+  return false;
+}
+
 function drawScrolledSectionsToStrip(
   ctx: CanvasRenderingContext2D,
   headerRect: DOMRect,
@@ -147,59 +214,81 @@ function drawScrolledSectionsToStrip(
   const scaleY = SAMPLE_H / headerRect.height;
 
   const sections = document.querySelectorAll<HTMLElement>("main > section, footer");
+  // Batch layout reads before drawing to avoid mid-scroll style/layout thrashing
+  const visibleSections: Array<{ sec: HTMLElement; rect: DOMRect }> = [];
   sections.forEach((sec) => {
-    if (sec.querySelector(".sky")) return;
     const r = sec.getBoundingClientRect();
     if (r.bottom <= bandTop || r.top >= bandBottom) return;
+    if (sec.querySelector(".sky")) return;
+    visibleSections.push({ sec, rect: r });
+  });
 
-    const cs = window.getComputedStyle(sec);
-    const parsed = parseRgbString(cs.backgroundColor);
+  if (visibleSections.length === 0) return;
+
+  const sectionBgFallback = isLight ? "rgba(250, 250, 249, 0.96)" : "rgba(10, 10, 11, 0.96)";
+  const panelFallback = isLight ? "rgba(232, 232, 236, 0.42)" : "rgba(26, 28, 34, 0.62)";
+  const accentFallback = "rgba(95, 189, 170, 0.85)";
+
+  visibleSections.forEach(({ sec, rect: r }) => {
     const topY = Math.max(r.top, bandTop) * scaleY;
     const botY = Math.min(r.bottom, bandBottom) * scaleY;
     if (botY <= topY) return;
 
-    if (parsed && parsed[3] > 0.05) {
-      ctx.fillStyle = `rgba(${parsed[0]}, ${parsed[1]}, ${parsed[2]}, ${parsed[3]})`;
-      ctx.fillRect(
-        (r.left - headerRect.left) * scaleX,
-        topY,
-        r.width * scaleX,
-        botY - topY
-      );
-    }
+    ctx.fillStyle = sectionBgFallback;
+    ctx.fillRect(
+      (r.left - headerRect.left) * scaleX,
+      topY,
+      r.width * scaleX,
+      botY - topY
+    );
 
-    // Capture vivid sub-elements (GitHub activity heat squares, accent ribbons/chips, cards, Landsat tiles)
+    // Capture vivid sub-elements without per-element getComputedStyle forced recalculation
     const hotspots = sec.querySelectorAll<HTMLElement>(
       "article, [class*='bg-accent'], [class*='bg-panel'], img[src], canvas"
     );
+    const items: Array<{ el: HTMLElement; er: DOMRect }> = [];
     hotspots.forEach((el) => {
       const er = el.getBoundingClientRect();
-      if (er.bottom <= bandTop || er.top >= bandBottom || er.right <= headerRect.left || er.left >= headerRect.right) {
+      if (
+        er.bottom <= bandTop ||
+        er.top >= bandBottom ||
+        er.right <= headerRect.left ||
+        er.left >= headerRect.right ||
+        er.width < 4 ||
+        er.height < 4
+      ) {
         return;
       }
-      if (er.width < 4 || er.height < 4) return;
+      items.push({ el, er });
+    });
+
+    items.forEach(({ el, er }) => {
       const hx = (Math.max(er.left, headerRect.left) - headerRect.left) * scaleX;
       const hy = Math.max(er.top, bandTop) * scaleY;
       const hw = Math.max(1, (Math.min(er.right, headerRect.right) - Math.max(er.left, headerRect.left)) * scaleX);
       const hh = Math.max(1, (Math.min(er.bottom, bandBottom) - Math.max(er.top, bandTop)) * scaleY);
 
       if (el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0) {
-        try {
-          ctx.drawImage(el, hx, hy, hw, hh);
-          return;
-        } catch {
-          // Cross-origin image fallback to style fill below
+        const src = el.currentSrc || el.src || "";
+        const sameOrigin =
+          src.startsWith("/") ||
+          src.startsWith("data:") ||
+          src.startsWith("blob:") ||
+          src.startsWith(window.location.origin) ||
+          el.crossOrigin === "anonymous";
+        if (sameOrigin) {
+          try {
+            ctx.drawImage(el, hx, hy, hw, hh);
+            return;
+          } catch {
+            // Cross-origin image fallback to style fill below
+          }
         }
       }
-      const ecs = window.getComputedStyle(el);
-      const ep = parseRgbString(ecs.backgroundColor);
-      if (ep && ep[3] > 0.08) {
-        ctx.fillStyle = `rgba(${ep[0]}, ${ep[1]}, ${ep[2]}, ${Math.min(1, ep[3])})`;
-        ctx.fillRect(hx, hy, hw, hh);
-      } else {
-        ctx.fillStyle = isLight ? "rgba(232, 232, 236, 0.35)" : "rgba(26, 28, 34, 0.55)";
-        ctx.fillRect(hx, hy, hw, hh);
-      }
+
+      const cls = typeof el.className === "string" ? el.className : "";
+      ctx.fillStyle = cls.includes("bg-accent") ? accentFallback : panelFallback;
+      ctx.fillRect(hx, hy, hw, hh);
     });
   });
 }
@@ -265,8 +354,11 @@ export class NavBackdropCapturer {
     ctx.fillRect(0, 0, SAMPLE_W, SAMPLE_H);
 
     let isDynamic = false;
+    const studioActive = document.documentElement.dataset.studioActive === "true";
     const skyEl = document.querySelector<HTMLElement>(".sky");
-    if (skyEl) {
+    if (studioActive) {
+      isDynamic = drawStudioBackdropToStrip(ctx, headerRect, isLight);
+    } else if (skyEl) {
       isDynamic = drawSkyMediaToStrip(ctx, skyEl, isLight, headerRect);
     }
 

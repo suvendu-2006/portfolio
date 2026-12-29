@@ -3,6 +3,18 @@ const nextConfig = {
   reactStrictMode: true,
   images: {
     formats: ["image/avif", "image/webp"],
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "t8dgxtkdndohast0.public.blob.vercel-storage.com",
+        pathname: "/studio/**",
+      },
+    ],
+  },
+  experimental: {
+    outputFileTracingExcludes: {
+      "/api/landsat-og": ["./public/images/**", "./public/videos/**"],
+    },
   },
 };
 

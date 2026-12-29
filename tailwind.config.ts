@@ -22,6 +22,7 @@ const config: Config = {
         display: ["var(--font-display)", "system-ui", "sans-serif"],
         body: ["var(--font-body)", "system-ui", "sans-serif"],
         serif: ["var(--font-serif)", "Georgia", "serif"],
+        journal: ["var(--font-journal)", "var(--font-serif)", "Georgia", "serif"],
         hand: ["var(--font-hand)", "cursive"],
       },
       maxWidth: {

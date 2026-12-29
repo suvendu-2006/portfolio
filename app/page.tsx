@@ -9,23 +9,30 @@ import { Contact } from "@/components/contact";
 import { ConstellationWall } from "@/components/constellation-wall";
 import { Footer } from "@/components/footer";
 import { SectionRail } from "@/components/section-rail";
+import { ModeMainSwitch } from "@/components/mode-main-switch";
 
 export default function Page() {
   return (
     <>
       <SectionRail />
-      <main id="main">
-        <Hero />
-        <ProofStrip />
-        <Projects />
-        <Skills />
-        <GithubActivity />
-        <LandsatSpeller />
-        <About />
-        <Contact />
-        <ConstellationWall />
-      </main>
-      <Footer />
+      <ModeMainSwitch
+        classicChildren={
+          <>
+            <main id="main" className="relative z-10">
+              <Hero />
+              <ProofStrip />
+              <Projects />
+              <Skills />
+              <GithubActivity />
+              <LandsatSpeller />
+              <About />
+              <Contact />
+              <ConstellationWall />
+            </main>
+            <Footer />
+          </>
+        }
+      />
     </>
   );
 }

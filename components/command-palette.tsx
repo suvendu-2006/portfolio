@@ -123,6 +123,15 @@ export function CommandPalette() {
         { label: "About", hint: "who is shuv", icon: <HashIcon />, run: () => scrollTo("about") },
         { label: "Contact", hint: "let's build something", icon: <HashIcon />, run: () => scrollTo("contact") },
         { label: "Constellation", hint: "leave a star in the sky", icon: <HashIcon />, run: () => scrollTo("constellation") },
+        {
+          label: "Music",
+          hint: "now playing & song board",
+          icon: <ArrowIcon />,
+          run: () => {
+            window.location.href = "/music";
+            setOpen(false);
+          },
+        },
       ],
     },
     {
@@ -326,8 +335,9 @@ export function CommandPalette() {
         >
           <div
             role="dialog"
+            aria-modal="true"
             aria-label="Command palette"
-            className="mx-auto mt-[12vh] w-[min(560px,92vw)] overflow-hidden rounded-xl border border-line bg-[#0b0b0d]/97 shadow-[0_40px_100px_-20px_rgba(0,0,0,0.85)]"
+            className="mx-auto mt-[12vh] w-[min(560px,92vw)] overflow-hidden rounded-xl border border-line bg-[#0b0b0d]/95 shadow-[0_40px_100px_-20px_rgba(0,0,0,0.85)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3 border-b border-line px-4 py-3.5">

@@ -121,6 +121,7 @@ select,
   justify-content: center;
   gap: clamp(28px, 9vh, 84px);
   pointer-events: none;
+  contain: layout style paint;
 }
 
 .lm-row {
@@ -143,8 +144,12 @@ select,
   transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1),
     filter 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform, opacity;
   user-select: none;
+}
+
+.lm-letter:hover,
+.lm-word.lm-scrambling {
+  will-change: transform, opacity;
 }
 
 .lm-letter:hover {
@@ -181,6 +186,7 @@ select,
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
+  contain: strict;
 }
 .sky__poster {
   position: absolute;
@@ -317,8 +323,14 @@ video::-webkit-media-controls-overlay-enclosure {
   z-index: 90;
   pointer-events: none;
   opacity: 0.045;
+  transform: translateZ(0);
+  contain: strict;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-size: 160px 160px;
+}
+
+main > section {
+  contain: layout style;
 }
 
 /* cursor spotlight on project cards — a soft accent glow follows the mouse */
@@ -574,6 +586,9 @@ video::-webkit-media-controls-overlay-enclosure {
 /* the "~ psst" hint pill breathes with a soft mint glow */
 .terminal-hint {
   animation: hint-breathe 4.5s ease-in-out infinite;
+}
+[data-studio-mode="studio"] .terminal-hint {
+  display: none !important;
 }
 @keyframes hint-breathe {
   0%,
@@ -870,10 +885,20 @@ html:not([data-intro="pending"]) .ribbon-shine::after {
   backdrop-filter: blur(4px) saturate(145%);
   -webkit-backdrop-filter: blur(4px) saturate(145%);
 }
+html[data-studio-active="true"]:not([data-theme="light"]) .lg-glass-pill-live {
+  background-color: rgba(12, 14, 19, 0.26);
+  backdrop-filter: blur(8px) saturate(150%);
+  -webkit-backdrop-filter: blur(8px) saturate(150%);
+}
 [data-theme="light"] .lg-glass-pill-live {
-  background-color: rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(4px) saturate(150%);
-  -webkit-backdrop-filter: blur(4px) saturate(150%);
+  background-color: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(6px) saturate(150%);
+  -webkit-backdrop-filter: blur(6px) saturate(150%);
+}
+[data-theme="light"][data-studio-active="true"] .lg-glass-pill-live {
+  background-color: rgba(250, 250, 249, 0.44);
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -1265,4 +1290,493 @@ html:not([data-intro="pending"]) .ribbon-shine::after {
     animation: none !important;
     transform: none !important;
   }
+}
+
+/* =====================================================================
+   Live Scene & Shader Studio — Features 2, 3, 4 & 6
+   Pure CSS custom properties for silky 60fps updates in both themes.
+   ===================================================================== */
+:root {
+  --studio-framing: 50%;
+  --studio-blur: 0px;
+  --studio-scale: 1;
+  --studio-darken-alpha: 0;
+  --studio-grayscale: 0%;
+  --studio-vignette-alpha: 0.12;
+  --studio-shader-strength: 0.55;
+  --studio-max-w: 68rem;
+  --studio-frost-blur: 8px;
+  --studio-frost-alpha: 0.86;
+}
+
+/* Feature 3 — Apply live framing, blur, scale-guard, and grayscale to Hero media */
+.sky .sky__poster,
+.sky .sky__video,
+.studio-graded-media {
+  object-position: 50% var(--studio-framing, 50%);
+  filter: blur(var(--studio-blur, 0px)) grayscale(var(--studio-grayscale, 0%));
+  transform: scale(var(--studio-scale, 1));
+  transition: filter 0.14s linear, transform 0.2s ease-out;
+}
+
+.studio-aurora-fallback {
+  background-image: url("/images/aurora-poster.jpg");
+  background-size: cover;
+  background-position: 50% var(--studio-framing, 50%);
+}
+[data-theme="light"] .studio-aurora-fallback {
+  background-image: url("/images/sky-day-poster.jpg");
+}
+
+/* Feature 3 — Darken & Vignette overlays */
+.studio-darken-layer {
+  background-color: rgb(0 0 0 / var(--studio-darken-alpha, 0));
+  transition: background-color 0.12s linear;
+}
+[data-theme="light"] .studio-darken-layer {
+  background-color: rgb(15 23 42 / var(--studio-darken-alpha, 0));
+}
+
+.studio-vignette-layer {
+  background: radial-gradient(
+    ellipse 78% 72% at 50% 48%,
+    transparent 34%,
+    rgb(0 0 0 / calc(var(--studio-vignette-alpha, 0.12) * 1.15)) 100%
+  );
+  transition: opacity 0.15s linear;
+}
+[data-theme="light"] .studio-vignette-layer {
+  background: radial-gradient(
+    ellipse 80% 74% at 50% 48%,
+    transparent 42%,
+    rgb(15 23 42 / calc(var(--studio-vignette-alpha, 0.12) * 0.55)) 100%
+  );
+}
+
+/* Backdrop shader & grading layers are GPU-accelerated inside <SceneBackdrop /> WebGL2 */
+
+/* Dual-Mode Architecture: Mode 1 (`classic`) leaves the original full-width portfolio
+   untouched; Mode 2 (`studio`) transforms the site into a Centered Frosted Reading
+   Column over full-bleed Wallpaper, flanked by Left Icon Dock + Right Studio Panel. */
+
+html[data-studio-mode="studio"]:not([data-theme="light"]) {
+  --ink: 250 250 253;
+  --soft: 222 224 234;
+  --muted: 184 190 202;
+}
+
+html[data-theme="light"][data-studio-mode="studio"] {
+  --ink: 16 16 20;
+  --soft: 42 42 50;
+  --muted: 72 72 82;
+  --accent: 18 128 108;
+}
+
+html[data-studio-mode="studio"][data-studio-active="true"] .sky {
+  opacity: 0;
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Keep left & right wallpaper flanks clear and unaffected regardless of reading column theme */
+.studio-scroll-scrim {
+  background: radial-gradient(
+    ellipse 95% 88% at 50% 48%,
+    rgb(10 10 11 / 0.04) 0%,
+    rgb(10 10 11 / 0.14) 100%
+  );
+}
+
+html[data-studio-mode="studio"][data-studio-column="hide"] #main,
+html[data-studio-mode="studio"][data-studio-column="hide"] main ~ footer,
+html[data-studio-mode="studio"][data-studio-column="hide"] .studio-music-shell {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.985);
+}
+
+/* Mode 2 Centered Frosted Glass Editorial Reading Column (White default, user-customizable) */
+html[data-studio-mode="studio"] #main,
+html[data-studio-mode="studio"] main ~ footer,
+html[data-studio-mode="studio"] .studio-music-shell {
+  --bg: 255 255 255;
+  --panel: 245 245 247;
+  --ink: 22 22 26;
+  --soft: 68 70 78;
+  --muted: 108 110 120;
+  --line: 210 212 218;
+  width: calc(100% - 1.25rem);
+  margin-inline: auto;
+  color: rgb(var(--studio-custom-ink, 22 22 26));
+  background: rgb(var(--studio-custom-bg, 255 255 255) / var(--studio-sheet-alpha, 0.78));
+  backdrop-filter: blur(var(--studio-sheet-blur, 14px)) saturate(124%);
+  -webkit-backdrop-filter: blur(var(--studio-sheet-blur, 14px)) saturate(124%);
+  border-inline: 1px solid rgb(255 255 255 / 0.65);
+  box-shadow:
+    0 28px 80px -24px rgb(0 0 0 / 0.28),
+    0 0 var(--studio-sheet-edge, 0px) calc(var(--studio-sheet-edge, 0px) * 0.45) rgb(var(--studio-custom-bg, 255 255 255) / calc(var(--studio-sheet-alpha, 0.78) * 0.65));
+  transition:
+    width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-left 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s ease,
+    transform 0.24s ease,
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+html[data-studio-mode="studio"][data-studio-col-dark="true"] #main,
+html[data-studio-mode="studio"][data-studio-col-dark="true"] main ~ footer,
+html[data-studio-mode="studio"][data-studio-col-dark="true"] .studio-music-shell {
+  --bg: 14 16 22;
+  --panel: 22 25 34;
+  --ink: 250 250 253;
+  --soft: 192 197 210;
+  --muted: 142 148 162;
+  --line: 48 52 64;
+  color: rgb(var(--studio-custom-ink, 250 250 253));
+  border-inline: 1px solid rgb(255 255 255 / 0.12);
+  box-shadow:
+    0 28px 90px -24px rgb(0 0 0 / 0.65),
+    0 0 var(--studio-sheet-edge, 0px) calc(var(--studio-sheet-edge, 0px) * 0.45) rgb(var(--studio-custom-bg, 14 16 22) / calc(var(--studio-sheet-alpha, 0.76) * 0.65));
+}
+
+html[data-studio-mode="studio"] article[aria-label="Personal Life Journal"] {
+  font-family: var(--studio-reading-font, var(--font-journal), Georgia, serif);
+  font-size: var(--studio-body-size, 17px);
+  font-weight: var(--studio-body-weight, 400);
+  font-style: var(--studio-body-style, normal);
+  font-variant-caps: var(--studio-body-caps, normal);
+  line-height: var(--studio-body-lh, 1.76);
+  letter-spacing: var(--studio-body-ls, 0em);
+  color: rgb(var(--studio-custom-ink, var(--ink)));
+}
+
+html[data-studio-mode="studio"] article[aria-label="Personal Life Journal"] .studio-journal-body {
+  font-size: var(--studio-body-size, 17px);
+  line-height: var(--studio-body-lh, 1.76);
+}
+
+html[data-studio-mode="studio"] article[aria-label="Personal Life Journal"] h2 {
+  font-size: var(--studio-head-size, 21px);
+  font-weight: var(--studio-head-weight, 600);
+  filter: blur(var(--studio-head-distress, 0px));
+  color: rgb(var(--studio-custom-ink, var(--ink)));
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 639px) {
+  html[data-studio-mode="studio"] article[aria-label="Personal Life Journal"] h2 {
+    font-size: min(var(--studio-head-size, 21px), 8.2vw);
+  }
+}
+
+html[data-studio-mode="studio"] #main {
+  margin-top: 0;
+  border-bottom: 0;
+}
+html[data-studio-mode="studio"][data-studio-space="home"] #main {
+  margin-top: clamp(460px, calc(100svh - 144px), 860px);
+}
+html[data-studio-mode="studio"] main ~ footer {
+  margin-top: 0;
+  border-top: 1px solid rgb(var(--line) / 0.45);
+}
+
+@media (max-width: 767px) {
+  html[data-studio-mode="studio"] #main,
+  html[data-studio-mode="studio"] main ~ footer,
+  html[data-studio-mode="studio"] .studio-music-shell {
+    backdrop-filter: blur(min(var(--studio-sheet-blur, 14px), 8px)) saturate(118%);
+    -webkit-backdrop-filter: blur(min(var(--studio-sheet-blur, 14px), 8px)) saturate(118%);
+  }
+  html[data-studio-mode="studio"] #main {
+    margin-top: 0.625rem;
+    border-radius: 20px 20px 0 0;
+  }
+  html[data-studio-mode="studio"][data-studio-space="home"] #main {
+    margin-top: clamp(380px, calc(100dvh - 216px), 700px);
+  }
+  html[data-studio-mode="studio"] main ~ footer,
+  html[data-studio-mode="studio"] .studio-music-shell footer {
+    margin-bottom: 4.75rem;
+  }
+  html[data-studio-mode="studio"] .studio-music-shell {
+    margin-top: 0.625rem;
+    margin-bottom: 4.75rem;
+    border-radius: 20px;
+    overflow: hidden;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1119px) {
+  html[data-studio-mode="studio"] #main,
+  html[data-studio-mode="studio"] main ~ footer,
+  html[data-studio-mode="studio"] .studio-music-shell {
+    width: min(var(--studio-col-w, 40rem), calc(100vw - 164px));
+    margin-left: calc(
+      108px + max(0px, (100vw - 164px - min(var(--studio-col-w, 40rem), calc(100vw - 164px))) / 2)
+    );
+    margin-right: auto;
+  }
+}
+
+@media (min-width: 1120px) {
+  html[data-studio-mode="studio"][data-studio-panel="open"] #main,
+  html[data-studio-mode="studio"][data-studio-panel="open"] main ~ footer,
+  html[data-studio-mode="studio"][data-studio-panel="open"] .studio-music-shell {
+    width: min(var(--studio-col-w, 40rem), calc(100vw - 440px));
+    margin-left: calc(
+      108px + max(0px, (100vw - 440px - min(var(--studio-col-w, 40rem), calc(100vw - 440px))) / 2)
+    );
+    margin-right: auto;
+  }
+
+  html[data-studio-mode="studio"][data-studio-panel="closed"] #main,
+  html[data-studio-mode="studio"][data-studio-panel="closed"] main ~ footer,
+  html[data-studio-mode="studio"][data-studio-panel="closed"] .studio-music-shell {
+    width: min(var(--studio-col-w, 40rem), calc(100vw - 164px));
+    margin-left: calc(
+      108px + max(0px, (100vw - 164px - min(var(--studio-col-w, 40rem), calc(100vw - 164px))) / 2)
+    );
+    margin-right: auto;
+  }
+}
+
+/* Art Gallery Space expands cleanly across available width for justified multi-painting rows */
+@media (min-width: 768px) and (max-width: 1119px) {
+  html[data-studio-mode="studio"][data-studio-space="art"] #main {
+    width: calc(100vw - 96px);
+    margin-left: 72px;
+    margin-right: 24px;
+  }
+}
+@media (min-width: 1120px) {
+  html[data-studio-mode="studio"][data-studio-space="art"][data-studio-panel="open"] #main {
+    width: min(1180px, calc(100vw - 388px));
+    margin-left: calc(
+      72px + max(0px, (100vw - 388px - min(1180px, calc(100vw - 388px))) / 2)
+    );
+    margin-right: auto;
+  }
+  html[data-studio-mode="studio"][data-studio-space="art"][data-studio-panel="closed"] #main {
+    width: min(1320px, calc(100vw - 124px));
+    margin-left: calc(
+      72px + max(0px, (100vw - 124px - min(1320px, calc(100vw - 124px))) / 2)
+    );
+    margin-right: auto;
+  }
+}
+
+/* Keep sections & cards harmonious inside the Frosted Reading Column */
+html[data-studio-mode="studio"] .max-w-content {
+  max-width: 100%;
+  padding-inline: clamp(1.25rem, 3.5vw, 2.75rem);
+}
+
+html[data-studio-mode="studio"] main section,
+html[data-studio-mode="studio"] section[aria-label="Key numbers"] {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-studio-mode="studio"] .studio-music-shell header {
+  background: rgb(var(--bg) / 0.45);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+html[data-studio-mode="studio"] .editorial-surface {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--panel) / 0.62) 0%,
+    rgb(var(--bg) / 0.72) 100%
+  );
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+[data-theme="light"][data-studio-mode="studio"] .editorial-surface {
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.72) 0%,
+    rgb(248 248 246 / 0.66) 100%
+  );
+}
+
+/* Optimize EVERY section inside the Mode 2 narrow centered reading column */
+html[data-studio-mode="studio"] section[aria-label="Introduction"] {
+  min-height: 76svh;
+  overflow: hidden;
+}
+html[data-studio-mode="studio"] section[aria-label="Introduction"] .hero-frame {
+  top: 0.75rem;
+}
+html[data-studio-mode="studio"] section[aria-label="Introduction"] .hero-in {
+  bottom: 4.5rem;
+}
+@media (max-width: 767px) {
+  html[data-studio-mode="studio"] section[aria-label="Introduction"] .hero-in {
+    bottom: 5.25rem;
+  }
+}
+html[data-studio-mode="studio"] .lm-matrix {
+  gap: clamp(18px, 3.8vh, 40px);
+}
+html[data-studio-mode="studio"] .lm-row {
+  gap: clamp(14px, 3vw, 42px);
+}
+html[data-studio-mode="studio"] .lm-word {
+  font-size: clamp(22px, 3.4vw, 34px);
+}
+html[data-studio-mode="studio"] .hero-track {
+  display: none;
+}
+
+/* Key Numbers / ProofStrip: clean 2x2 editorial grid inside column */
+html[data-studio-mode="studio"] section[aria-label="Key numbers"] > div:first-child {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html[data-studio-mode="studio"] section[aria-label="Key numbers"] > div:first-child > div {
+  padding: 1.25rem 1.25rem;
+  border-color: rgb(var(--line) / 0.6);
+}
+html[data-studio-mode="studio"] section[aria-label="Key numbers"] p.font-display {
+  font-size: clamp(1.75rem, 3.4vw, 2.35rem);
+}
+
+/* Compact vertical section rhythm across the scrollable column */
+html[data-studio-mode="studio"] #projects,
+html[data-studio-mode="studio"] #skills,
+html[data-studio-mode="studio"] #about,
+html[data-studio-mode="studio"] #contact,
+html[data-studio-mode="studio"] #constellation,
+html[data-studio-mode="studio"] #github,
+html[data-studio-mode="studio"] #landsat {
+  padding-block: 3.5rem;
+}
+html[data-studio-mode="studio"] main section > div.mt-14 {
+  margin-top: 2rem;
+}
+
+html[data-studio-mode="studio"] .editorial-heading {
+  font-size: clamp(1.85rem, 3.6vw, 2.65rem);
+}
+
+/* Projects, Skills, About, Contact & Music grids adapted cleanly for 1-col essay flow */
+html[data-studio-mode="studio"] #projects .grid,
+html[data-studio-mode="studio"] #skills .grid,
+html[data-studio-mode="studio"] #about .grid,
+html[data-studio-mode="studio"] #contact .grid,
+html[data-studio-mode="studio"] .studio-music-shell main section > div > .grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+@media (min-width: 768px) {
+  html[data-studio-mode="studio"][data-studio-width="wide"] #projects .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+html[data-studio-mode="studio"] #skills span.font-display {
+  font-size: clamp(1.2rem, 2.4vw, 1.55rem);
+}
+html[data-studio-mode="studio"] #skills .border-t {
+  padding-block: 0.9rem;
+}
+
+/* GitHub Activity & Landsat Speller horizontal safety inside narrow column */
+html[data-studio-mode="studio"] #github svg,
+html[data-studio-mode="studio"] #github .overflow-x-auto {
+  max-width: 100%;
+}
+html[data-studio-mode="studio"] #landsat > div {
+  padding-inline: 1.25rem;
+}
+html[data-studio-mode="studio"] #landsat .flex.items-end {
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+/* Constellation sky card compact aspect inside column */
+html[data-studio-mode="studio"] #constellation .min-h-\[380px\] {
+  min-height: 290px;
+}
+
+/* Mode 2 Footer & Giant Wordmark Optimization ("SUVENDU" + Copyright 2026 bar) */
+html[data-studio-mode="studio"] footer {
+  padding-bottom: 1.25rem;
+}
+html[data-studio-mode="studio"] footer .wordmark-interactive {
+  font-size: clamp(2.4rem, 7.6vw, 4.75rem);
+  line-height: 0.94;
+}
+html[data-studio-mode="studio"] footer .mt-10 {
+  margin-top: 2rem;
+}
+html[data-studio-mode="studio"] footer .border-t {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.85rem;
+  padding-block: 1.5rem;
+}
+html[data-studio-mode="studio"] footer ul {
+  justify-content: center;
+}
+
+/* Landsat Speller heading & strip proportions inside Mode 2 reading column */
+html[data-studio-mode="studio"] #landsat h2 {
+  font-size: clamp(1.85rem, 4vw, 2.75rem);
+}
+html[data-studio-mode="studio"] #landsat form {
+  max-width: 100%;
+}
+
+/* Disable heavy card glass blur inside the already-frosted reading sheet for fast scrolling */
+html[data-studio-mode="studio"] .editorial-surface {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Subtle hand-drawn wavy underline matching the reference editorial journal */
+.studio-wavy-underline {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 1.1px;
+  text-underline-offset: 4px;
+}
+
+/* Keep Mode 2 Studio docks/panels invariant so Dark/Light only toggles the Reading Column */
+.studio-chrome {
+  --bg: 15 17 23;
+  --panel: 26 29 38;
+  --ink: 244 244 246;
+  --soft: 192 197 210;
+  --muted: 138 144 158;
+  --line: 48 52 64;
+  --accent: 95 189 170;
+}
+
+/* Studio Drawer Range Input — clean invisible overlay backing tactile fill bar */
+.studio-range-native {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: ew-resize;
+}
+.studio-range-native::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 36px;
+  background: transparent;
+  cursor: ew-resize;
+}
+.studio-range-native::-moz-range-thumb {
+  width: 14px;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  cursor: ew-resize;
 }

@@ -168,14 +168,13 @@ export function LetterMatrix({
       } else {
         startScramble(introDelay);
       }
-      // ambient gentle reshuffle
+      // ambient gentle reshuffle (skipped when tab hidden or hero scrolled offscreen)
       const ambient = window.setInterval(() => {
+        if (document.hidden || ghosts.length === 0) return;
+        const cRect = container.getBoundingClientRect();
+        if (cRect.bottom <= 0 || cRect.top >= window.innerHeight) return;
         const span = ghosts[Math.floor(Math.random() * ghosts.length)];
-        if (!span) return;
-        const rect = span.getBoundingClientRect();
-        if (rect.top < window.innerHeight && rect.bottom > 0) {
-          softSwapGhost(span);
-        }
+        if (span) softSwapGhost(span);
       }, 2100);
       cleanupFns.push(() => window.clearInterval(ambient));
     }
@@ -258,13 +257,24 @@ export function LetterMatrix({
         attributeFilter: ["data-theme"],
       });
 
+      let cachedCenters: Array<{ x: number; y: number }> | null = null;
+      const invalidateCenters = () => {
+        cachedCenters = null;
+      };
+      window.addEventListener("resize", invalidateCenters);
+      window.addEventListener("scroll", invalidateCenters, { passive: true });
+
       const paint = () => {
         const { a, ghost, ink } = palette;
-        // read all letter positions first (one layout pass), then write colors
-        const rects = letters.map((s) => s.getBoundingClientRect());
+        if (!cachedCenters) {
+          cachedCenters = letters.map((s) => {
+            const r = s.getBoundingClientRect();
+            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          });
+        }
         letters.forEach((s, i) => {
-          const r = rects[i];
-          const d = Math.hypot(r.left + r.width / 2 - mx, r.top + r.height / 2 - my);
+          const c = cachedCenters![i];
+          const d = Math.hypot(c.x - mx, c.y - my);
           const inf = Math.max(0, 1 - d / RADIUS);
           const eased = inf * inf * (3 - 2 * inf); // smoothstep falloff
           if (eased > 0.02) {
@@ -311,6 +321,8 @@ export function LetterMatrix({
       removeRipple = () => {
         themeObs.disconnect();
         window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("resize", invalidateCenters);
+        window.removeEventListener("scroll", invalidateCenters);
         document.documentElement.removeEventListener("pointerleave", onLeave);
         cancelAnimationFrame(raf);
         letters.forEach((s) => (s.style.color = ""));

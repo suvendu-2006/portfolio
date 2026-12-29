@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 360" width="240" height="360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141824"/>
+      <stop offset="100%" stop-color="#0b0d14"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f2d28b"/>
+      <stop offset="100%" stop-color="#c99a3b"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="360" rx="8" fill="url(#bg)"/>
+  <rect x="14" y="14" width="212" height="332" rx="4" fill="none" stroke="#d4a94e" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="28" y="44" fill="#d4a94e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing="1.6">ARXIV:1706.03762</text>
+  <line x1="28" y1="54" x2="212" y2="54" stroke="#d4a94e" stroke-opacity="0.25" stroke-width="1"/>
+  <text x="28" y="96" fill="#f7f4ec" font-family="Georgia, 'Times New Roman', serif" font-size="23" font-weight="700">Attention</text>
+  <text x="28" y="124" fill="#f7f4ec" font-family="Georgia, 'Times New Roman', serif" font-size="23" font-weight="700">Is All</text>
+  <text x="28" y="152" fill="url(#gold)" font-family="Georgia, 'Times New Roman', serif" font-size="23" font-weight="700">You Need</text>
+  <g stroke="#d4a94e" stroke-opacity="0.45" stroke-width="1.2" fill="none">
+    <rect x="44" y="192" width="44" height="20" rx="4"/>
+    <rect x="152" y="192" width="44" height="20" rx="4"/>
+    <rect x="98" y="232" width="44" height="22" rx="4" stroke-opacity="0.8"/>
+    <path d="M66 212 C66 226, 120 220, 120 232"/>
+    <path d="M174 212 C174 226, 120 220, 120 232"/>
+    <circle cx="120" cy="243" r="3" fill="#d4a94e"/>
+  </g>
+  <text x="28" y="302" fill="#c7cbd6" font-family="Georgia, 'Times New Roman', serif" font-size="11.5" font-style="italic">Vaswani, Shazeer, Parmar,</text>
+  <text x="28" y="318" fill="#c7cbd6" font-family="Georgia, 'Times New Roman', serif" font-size="11.5" font-style="italic">Uszkoreit, Jones, Gomez, Kaiser</text>
+  <text x="28" y="336" fill="#d4a94e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" letter-spacing="1.2">GOOGLE BRAIN · 2017</text>
+</svg>

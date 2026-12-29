@@ -67,6 +67,8 @@ export function Hero() {
 
     const activeVideo = () => (themeLightRef.current ? day : aurora);
     const inactiveVideo = () => (themeLightRef.current ? aurora : day);
+    const isAuroraScene = () =>
+      (document.documentElement.dataset.studioScene ?? "aurora") === "aurora";
 
     const isHeroOnScreen = () => {
       const target = aurora || day;
@@ -102,9 +104,12 @@ export function Hero() {
       if (
         document.visibilityState === "visible" &&
         document.documentElement.dataset.intro !== "pending" &&
+        isAuroraScene() &&
         isHeroOnScreen()
       ) {
         playEl(act);
+      } else if (act && !act.paused && !isAuroraScene()) {
+        act.pause();
       }
     };
 
@@ -164,12 +169,14 @@ export function Hero() {
           document.documentElement.dataset.intro === "done"
         ) {
           syncThemePlayback();
+        } else if (m.attributeName === "data-studio-scene") {
+          syncThemePlayback();
         }
       }
     });
     htmlObs.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme", "data-intro"],
+      attributeFilter: ["data-theme", "data-intro", "data-studio-scene"],
     });
 
     const onVisibility = () => {
@@ -303,7 +310,7 @@ export function Hero() {
               controls={false}
               disablePictureInPicture
               disableRemotePlayback
-              preload="metadata"
+              preload="none"
               tabIndex={-1}
               aria-hidden="true"
               src="/videos/sky-day.mp4"
@@ -311,9 +318,6 @@ export function Hero() {
           </div>
           <div className="sky__veil" />
           <div className="sky__solar" />
-          {(weather?.mood === "rain" || weather?.mood === "storm") && (
-            <div className="sky__rain" data-storm={weather.mood === "storm" ? "true" : "false"} />
-          )}
           {weather?.mood === "mist" && <div className="sky__mist" />}
           <div className="comets">
             <i />

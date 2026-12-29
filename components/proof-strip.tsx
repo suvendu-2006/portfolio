@@ -54,7 +54,7 @@ function CountUp({ value, delay = 0 }: { value: string; delay?: number }) {
 
 export function ProofStrip() {
   return (
-    <section aria-label="Key numbers" className="relative z-10 border-y border-line bg-bg/95 backdrop-blur-sm">
+    <section aria-label="Key numbers" className="relative z-10 border-y border-line bg-bg">
       {/* Main 4-Cell Editorial Telemetry Rail */}
       <div className="mx-auto grid max-w-content grid-cols-1 divide-y divide-line sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         {proofStrip.map((stat, i) => (

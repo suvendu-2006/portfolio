@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, m, useScroll } from "framer-motion";
 import { NavLiquidGlass } from "@/components/nav-liquid-glass";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SeasonToggle } from "@/components/snow-toggle";
 import { SpotifyBrand } from "@/components/spotify-now";
 import { getSeasonState, subscribeSeason, type SeasonState } from "@/lib/season";
+import { getStudioSettings, hydrateStudioSettings, subscribeStudio, type StudioModeId } from "@/lib/scene-studio";
 
 const links = [
   { href: "#projects", label: "Projects" },
@@ -16,6 +18,7 @@ const links = [
 ];
 
 export function Nav() {
+  const pathname = usePathname();
   const { scrollYProgress } = useScroll();
   const [active, setActive] = useState("");
   const [hoveredHref, setHoveredHref] = useState<string | null>(null);
@@ -26,18 +29,33 @@ export function Nav() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [showSnowControl, setShowSnowControl] = useState(false);
+  const [studioMode, setStudioMode] = useState<StudioModeId>("classic");
+
+  useEffect(() => {
+    const { settings } = hydrateStudioSettings();
+    setStudioMode(settings.mode);
+    return subscribeStudio((s) => setStudioMode(s.mode));
+  }, []);
   const headerRef = useRef<HTMLElement>(null);
   const headerInnerRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const [pillBox, setPillBox] = useState({ left: 4, top: 2, width: 76, height: 28, visible: false });
 
-  // smart nav: hides while scrolling down, returns the moment you scroll up
+  const mobileMenuOpenRef = useRef(mobileMenuOpen);
+  mobileMenuOpenRef.current = mobileMenuOpen;
+
+  // Consolidated rAF-throttled scroll tracker:
+  // smart hide/show + scrolled state + active section (only measured when nav/drawer is visible)
   useEffect(() => {
     let lastY = window.scrollY;
-    const onScroll = () => {
+    let raf = 0;
+
+    const measure = () => {
+      raf = 0;
       const y = window.scrollY;
-      if (mobileMenuOpen) {
+
+      if (mobileMenuOpenRef.current) {
         setHidden(false);
       } else if (y > lastY + 6 && y > 140) {
         setHidden(true);
@@ -45,29 +63,25 @@ export function Nav() {
         setHidden(false);
       }
       lastY = y;
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [mobileMenuOpen]);
 
-  // highlight the nav link of the section currently on screen
-  // (rAF-throttled — one rect pass per frame max)
-  useEffect(() => {
-    let raf = 0;
-    const measure = () => {
-      raf = 0;
-      const line = window.innerHeight * 0.4;
-      let current = "";
-      for (const { href } of links) {
-        const el = document.getElementById(href.slice(1));
-        if (el && el.getBoundingClientRect().top <= line) current = href.slice(1);
+      const nextScrolled = y > 20;
+      setScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
+
+      if (window.innerWidth >= 768 || mobileMenuOpenRef.current) {
+        const line = window.innerHeight * 0.4;
+        let current = "";
+        for (const { href } of links) {
+          const el = document.getElementById(href.slice(1));
+          if (el && el.getBoundingClientRect().top <= line) current = href.slice(1);
+        }
+        setActive((prev) => (prev === current ? prev : current));
       }
-      setActive(current);
     };
+
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(measure);
     };
+
     measure();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
@@ -76,28 +90,29 @@ export function Nav() {
     };
   }, []);
 
-  // Close mobile menu on resize to desktop
+  useEffect(() => {
+    if (mobileMenuOpen) setHidden(false);
+  }, [mobileMenuOpen]);
+
+  // Close mobile menu on resize to tablet/desktop (>= 768px)
   useEffect(() => {
     const onResize = () => {
-      if (window.innerWidth >= 640) setMobileMenuOpen(false);
+      if (window.innerWidth >= 768) setMobileMenuOpen(false);
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // Sync dark/light theme + scrolled state for Apple ScrollEdgeEffectStyle.soft
+  // Sync dark/light theme for Apple ScrollEdgeEffectStyle.soft
   useEffect(() => {
     const sync = () => {
       setIsLight(document.documentElement.dataset.theme === "light");
-      setScrolled(window.scrollY > 20);
     };
     sync();
     const mo = new MutationObserver(sync);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    window.addEventListener("scroll", sync, { passive: true });
     return () => {
       mo.disconnect();
-      window.removeEventListener("scroll", sync);
     };
   }, []);
 
@@ -113,7 +128,7 @@ export function Nav() {
 
   useEffect(() => {
     // Re-measure WebGL Liquid Glass pill layout when the seasonal snow pill mounts/unmounts
-    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new CustomEvent("shuv:nav-layout-dirty"));
   }, [showSnowControl]);
 
   const focusedNavKey = hoveredHref ?? (active ? `#${active}` : "");
@@ -169,6 +184,8 @@ export function Nav() {
     }
   };
 
+  if (pathname === "/music" || studioMode === "studio") return null;
+
   return (
     <>
       <header
@@ -208,12 +225,12 @@ export function Nav() {
           />
 
           {/* Leading Spotify Brand — kept clean outside Liquid Glass */}
-          <div className="relative z-20">
+          <div className="relative z-20 min-w-0 shrink">
             <SpotifyBrand />
           </div>
 
-          {/* Center & Trailing Desktop Navigation Groups (ToolbarSpacer separation) */}
-          <nav aria-label="Primary" className="hidden sm:flex items-center gap-3">
+          {/* Center & Trailing Navigation Groups (visible cleanly from md 768px+) */}
+          <nav aria-label="Primary" className="hidden md:flex shrink-0 items-center gap-1.5 lg:gap-2 xl:gap-3">
             {/* Segmented Apple Liquid Glass Strip for Projects · Skills · About · Contact */}
             <div
               ref={stripRef}
@@ -255,13 +272,13 @@ export function Nav() {
                     }}
                     onClick={(e) => handleNavClick(e, link.href)}
                     aria-current={isActive ? "true" : undefined}
-                    className={`relative z-30 shrink-0 rounded-full px-3 py-1 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                    className={`relative z-30 shrink-0 rounded-full px-2 py-1 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:px-3 lg:text-[13px] ${
                       webglGlass ? "text-transparent" : isActive ? "text-ink" : "text-soft hover:text-ink"
                     }`}
                   >
                     <span
                       data-nav-num="true"
-                      className={`mr-1.5 text-[10px] ${
+                      className={`mr-1.5 hidden text-[10px] lg:inline ${
                         webglGlass ? "text-transparent" : isActive ? "text-accent" : "text-muted"
                       }`}
                     >
@@ -283,7 +300,7 @@ export function Nav() {
                 data-glass-pill="resume"
                 onMouseEnter={() => setHoveredPillKind("resume")}
                 onMouseLeave={() => setHoveredPillKind((k) => (k === "resume" ? null : k))}
-                className={`lg-glass-pill group inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium text-ink transition-transform active:scale-95 ${
+                className={`lg-glass-pill group inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium text-ink transition-transform active:scale-95 ${
                   webglGlass
                     ? "lg-glass-pill-live border border-transparent"
                     : "border border-line bg-panel/70 hover:border-accent backdrop-blur-md"
@@ -311,7 +328,7 @@ export function Nav() {
                 data-glass-pill="cmdk"
                 onMouseEnter={() => setHoveredPillKind("cmdk")}
                 onMouseLeave={() => setHoveredPillKind((k) => (k === "cmdk" ? null : k))}
-                className={`lg-glass-pill hidden items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] text-ink/80 transition-colors hover:text-ink lg:flex ${
+                className={`lg-glass-pill hidden shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] text-ink/80 transition-colors hover:text-ink xl:flex ${
                   webglGlass
                     ? "lg-glass-pill-live border border-transparent"
                     : "border border-line bg-panel/70 hover:border-accent/50 backdrop-blur-md"
@@ -340,15 +357,15 @@ export function Nav() {
             </div>
           </nav>
 
-          {/* Mobile Action Buttons (See Resume + Theme Toggle + Hamburger Menu) */}
-          <div className="relative z-20 flex sm:hidden items-center gap-1.5">
+          {/* Mobile Action Buttons (< 768px) */}
+          <div className="relative z-20 flex shrink-0 items-center gap-1.5 md:hidden">
             <a
               href="/resume.pdf"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="See Resume"
               data-glass-pill="resume"
-              className={`lg-glass-pill flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-ink transition-colors active:scale-95 ${
+              className={`lg-glass-pill flex h-9 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-3 text-[11px] font-semibold text-ink transition-colors active:scale-95 ${
                 webglGlass
                   ? "lg-glass-pill-live border border-transparent"
                   : "border border-line bg-panel/80 hover:border-accent/40 backdrop-blur-md"
@@ -366,7 +383,7 @@ export function Nav() {
               aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileMenuOpen}
               data-glass-pill="menu"
-              className={`lg-glass-pill flex size-8 items-center justify-center rounded-full text-ink transition-colors active:scale-95 ${
+              className={`lg-glass-pill flex size-9 items-center justify-center rounded-full text-ink transition-colors active:scale-95 ${
                 webglGlass
                   ? "lg-glass-pill-live border border-transparent"
                   : "border border-line bg-panel/80 hover:border-accent/40 backdrop-blur-md"
@@ -396,7 +413,7 @@ export function Nav() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.18, ease: "easeOut" }}
-              className="relative z-50 border-b border-line bg-bg/95 backdrop-blur-2xl sm:hidden shadow-lg"
+              className="relative z-50 border-b border-line bg-bg/95 backdrop-blur-2xl md:hidden shadow-lg"
             >
               <nav aria-label="Mobile Navigation" className="flex flex-col gap-1 px-4 py-3">
                 {links.map((link, i) => {
@@ -450,7 +467,7 @@ export function Nav() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 top-16 z-40 bg-black/50 backdrop-blur-[2px] sm:hidden"
+            className="fixed inset-0 top-16 z-40 bg-black/50 backdrop-blur-[2px] md:hidden"
             aria-hidden="true"
           />
         )}

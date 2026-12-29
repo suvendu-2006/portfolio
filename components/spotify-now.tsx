@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, useCallback, useRef } from "react";
 
 interface Track {
@@ -292,48 +293,72 @@ export function SpotifyBrand() {
   );
 
   return (
-    <a
+    <Link
       ref={containerRef}
-      href={track?.url || "https://open.spotify.com"}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="group relative flex min-w-0 shrink items-center gap-2 select-none sm:shrink-0 sm:gap-2.5 transition-opacity hover:opacity-85"
-      title={track?.title ? `Open "${track.title}" on Spotify` : "Open Spotify"}
+      href="/music"
+      aria-label={track?.title ? `Open Music window — ${track.title} by ${track.artist}` : "Open Music window"}
+      title="Open Music window"
+      className="group relative flex min-w-0 shrink items-center gap-2 rounded-full border border-line/80 bg-panel/60 py-1 pl-1.5 pr-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_6px_20px_-10px_rgb(0_0_0/0.45)] backdrop-blur-md transition-all duration-300 select-none hover:-translate-y-[1px] hover:border-accent/55 hover:bg-panel/90 hover:shadow-[0_10px_28px_-12px_rgb(var(--accent)/0.45)] active:scale-[0.98] sm:shrink-0 sm:gap-2.5 sm:pl-1.5 sm:pr-3"
     >
+      {/* Subtle pulsing Spotify glow ring when actively playing */}
+      {track?.playing && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-0.5 top-1/2 size-9 -translate-y-1/2 rounded-full border border-[#1db954]/50 animate-ping motion-reduce:hidden"
+        />
+      )}
+
       {albumArtLogo}
 
       {track && track.title ? (
-        <span className="flex min-w-0 max-w-[195px] flex-col gap-0.5 min-[390px]:max-w-[230px] sm:max-w-[270px] lg:max-w-[320px]">
-          <span className="flex items-center gap-1.5">
+        <span className="flex min-w-0 max-w-[140px] flex-col justify-center min-[390px]:max-w-[165px] sm:max-w-[205px] lg:max-w-[235px]">
+          <span className="flex items-center gap-1.5 leading-none">
             <span
               aria-hidden="true"
               className={`size-1.5 shrink-0 rounded-full ${
-                track.playing ? "bg-[#1db954] motion-safe:animate-pulse" : "bg-muted"
+                track.playing ? "bg-[#1db954] motion-safe:animate-pulse" : "bg-accent"
               }`}
             />
-            <span className="truncate text-[8.5px] font-medium uppercase tracking-[0.16em] text-soft">
-              {track.playing ? "Now playing" : "Recently played"}
+            <span className="truncate text-[8px] font-semibold uppercase tracking-[0.16em] text-soft transition-colors group-hover:text-accent">
+              {track.playing ? "Now playing" : "Last played"}
             </span>
           </span>
-          <span className="truncate text-xs font-semibold leading-tight text-ink transition-colors group-hover:text-accent sm:text-[13px]">
+          <span className="mt-0.5 truncate text-[11.5px] font-bold leading-tight text-ink transition-colors group-hover:text-accent sm:text-[12.5px]">
             {track.title}
           </span>
           {track.artist && (
-            <span className="truncate text-[10px] leading-tight text-soft sm:text-[11px]">
+            <span className="hidden truncate text-[9.5px] leading-tight text-muted sm:block">
               {track.artist}
             </span>
           )}
         </span>
       ) : track ? (
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink/85">
-          <span>Spotify</span>
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+          <span>Music</span>
         </span>
       ) : (
         <span className="flex min-w-0 flex-col gap-1" aria-hidden="true">
-          <span className="h-2 w-16 animate-pulse rounded bg-ink/15" />
-          <span className="h-3 w-24 animate-pulse rounded bg-ink/15" />
+          <span className="h-2 w-14 animate-pulse rounded bg-ink/15" />
+          <span className="h-2.5 w-20 animate-pulse rounded bg-ink/15" />
         </span>
       )}
-    </a>
+
+      {/* Clear clickable affordance badge inviting visitors into /music */}
+      <span
+        aria-hidden="true"
+        className="hidden shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/10 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-accent transition-all duration-300 group-hover:border-accent group-hover:bg-accent group-hover:text-bg md:inline-flex"
+      >
+        <span>Music</span>
+        <span className="transition-transform duration-300 group-hover:-translate-y-px group-hover:translate-x-px">
+          ↗
+        </span>
+      </span>
+      <span
+        aria-hidden="true"
+        className="shrink-0 font-mono text-[10px] text-accent transition-transform duration-300 group-hover:-translate-y-px group-hover:translate-x-px md:hidden"
+      >
+        ↗
+      </span>
+    </Link>
   );
 }

@@ -27,19 +27,23 @@ export function Projects() {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const figRefs = useRef<Array<HTMLSpanElement | null>>([]);
 
-  // Transform-only scroll parallax inside each card frame
+  // Transform-only scroll parallax inside each card frame (skipped if unchanged)
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let raf = 0;
+    const lastValues = new Map<number, string>();
     const update = () => {
       raf = 0;
       const vh = window.innerHeight;
-      const rects = figRefs.current.map((el) => el && el.getBoundingClientRect());
+      const rects = figRefs.current.map((el) => (el ? el.getBoundingClientRect() : null));
       figRefs.current.forEach((el, i) => {
         const r = rects[i];
         if (!el || !r || r.bottom < 0 || r.top > vh) return;
         const p = Math.max(-1, Math.min(1, (r.top + r.height / 2 - vh / 2) / vh));
-        el.style.transform = `translate3d(0, ${(p * -4).toFixed(2)}%, 0) scale(1.15)`;
+        const val = `${(p * -4).toFixed(2)}%`;
+        if (lastValues.get(i) === val) return;
+        lastValues.set(i, val);
+        el.style.transform = `translate3d(0, ${val}, 0) scale(1.15)`;
       });
     };
     const onScroll = () => {
