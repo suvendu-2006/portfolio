@@ -309,10 +309,22 @@ export function SceneBackdrop() {
     : undefined;
   const meta = customPhotoId ? undefined : STUDIO_SCENES.find((s) => s.id === settings.scene);
 
-    const activeSrc =
+  const rawSrc =
     customPhoto?.fullDataUrl ||
     meta?.full ||
     "https://t8dgxtkdndohast0.public.blob.vercel-storage.com/studio/nastagio-ii.jpg";
+
+  // Serve remote Vercel Blob artwork through Next.js same-origin optimizer (AVIF/WebP, exact
+  // Retina width, q=85 desktop / q=82 mobile) so Studio Home drops from 2.7MB raw JPEG to ~200-350KB
+  // with crisp museum quality and zero CORS taint.
+  const isRemoteBlob =
+    rawSrc.startsWith("https://t8dgxtkdndohast0.public.blob.vercel-storage.com/studio/");
+  const targetWidth =
+    typeof window !== "undefined" && window.innerWidth < 768 ? 1080 : 1920;
+  const targetQuality = targetWidth <= 1080 ? 82 : 85;
+  const activeSrc = isRemoteBlob
+    ? `/_next/image?url=${encodeURIComponent(rawSrc)}&w=${targetWidth}&q=${targetQuality}`
+    : rawSrc;
 
   const activeFullPage = isFullPageBackdropActive(settings);
   const shouldMount =
