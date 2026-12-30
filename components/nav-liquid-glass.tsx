@@ -620,13 +620,19 @@ export function NavLiquidGlass({
 
   useEffect(() => {
     const mqTrans = window.matchMedia("(prefers-reduced-transparency: reduce)");
-    const sync = () => setDisabledByPref(mqTrans.matches);
+    const mqCompact = window.matchMedia("(max-width: 767px)");
+    const sync = () => setDisabledByPref(mqTrans.matches || mqCompact.matches);
     sync();
     mqTrans.addEventListener("change", sync);
-    return () => mqTrans.removeEventListener("change", sync);
+    mqCompact.addEventListener("change", sync);
+    return () => {
+      mqTrans.removeEventListener("change", sync);
+      mqCompact.removeEventListener("change", sync);
+    };
   }, []);
 
   useEffect(() => {
+    if (disabledByPref || window.matchMedia("(max-width: 767px)").matches) return;
     const contEl = containerRef.current;
     if (!contEl) return;
 
@@ -757,14 +763,21 @@ export function NavLiquidGlass({
         sceneSnapTimerRef.current = null;
       }
     };
-  }, [containerRef]);
+  }, [containerRef, disabledByPref]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const headerEl = headerRef.current;
     const containerEl = containerRef.current;
     const stripEl = stripRef.current;
-    if (!canvas || !headerEl || !containerEl || !stripEl || disabledByPref) {
+    if (
+      !canvas ||
+      !headerEl ||
+      !containerEl ||
+      !stripEl ||
+      disabledByPref ||
+      window.matchMedia("(max-width: 767px)").matches
+    ) {
       onWebGLStateChange?.(false);
       return;
     }
