@@ -698,6 +698,7 @@ function buildStudioUrl(mode: StudioModeId, space: string): string {
   if (mode === "classic") {
     url.searchParams.delete("mode");
     url.searchParams.delete("space");
+    url.searchParams.delete("scene");
     url.searchParams.delete("studyTopic");
     url.searchParams.delete("essay");
     return url.pathname + url.search + url.hash;
@@ -893,18 +894,20 @@ export function hydrateStudioSettings(): { settings: StudioSettings; fromShare: 
     }
   }
 
-  try {
-    const param = sp.get("scene");
-    const fromUrl = decodeStudioParam(param);
-    if (fromUrl) {
-      loadedFromShareUrl = true;
-      memorySettings = fromUrl;
-      applyStudioCssVars(fromUrl);
-      stampInitialHistoryEntry();
-      return { settings: fromUrl, fromShare: true };
+  if (urlMode !== "classic") {
+    try {
+      const param = sp.get("scene");
+      const fromUrl = decodeStudioParam(param);
+      if (fromUrl) {
+        loadedFromShareUrl = true;
+        memorySettings = fromUrl;
+        applyStudioCssVars(fromUrl);
+        stampInitialHistoryEntry();
+        return { settings: fromUrl, fromShare: true };
+      }
+    } catch {
+      /* ignore */
     }
-  } catch {
-    /* ignore */
   }
 
   try {
@@ -918,6 +921,19 @@ export function hydrateStudioSettings(): { settings: StudioSettings; fromShare: 
             ? { ...parsed, mode: "studio" as const }
             : parsed;
       memorySettings = next;
+      if (urlMode === "classic" && parsed.mode !== "classic") {
+        // Persist the explicit ?mode=classic switch so reloading the cleaned `/`
+        // URL doesn't snap back into Studio Mode. Preserve all other saved tweaks.
+        try {
+          if (isDefaultStudioSettings(next)) {
+            window.localStorage.removeItem(STORAGE_KEY);
+          } else {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          }
+        } catch {
+          /* ignore */
+        }
+      }
       applyStudioCssVars(next);
       stampInitialHistoryEntry();
       return { settings: next, fromShare: false };
