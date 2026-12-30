@@ -48,6 +48,9 @@ export function Hero() {
   // without any native play/pause buttons, media bars, or initial freeze.
   // Dark theme plays aurora.mp4; light theme crossfades to sky-day.mp4.
   useEffect(() => {
+    // Skip attaching or playing Hero videos entirely when launching in Studio Mode
+    if (document.documentElement.dataset.studioMode === "studio") return;
+
     const aurora = videoRef.current;
     const day = dayVideoRef.current;
     if (!aurora && !day) return;
@@ -79,6 +82,10 @@ export function Hero() {
 
     const playEl = (v: HTMLVideoElement | null) => {
       if (!v) return;
+      if (!v.getAttribute("src") && v.dataset.src) {
+        v.src = v.dataset.src;
+        v.load();
+      }
       v.muted = true;
       v.defaultMuted = true;
       v.playsInline = true;
@@ -102,6 +109,7 @@ export function Hero() {
       const inact = inactiveVideo();
       if (inact && !inact.paused) inact.pause();
       if (
+        document.documentElement.dataset.studioMode !== "studio" &&
         document.visibilityState === "visible" &&
         document.documentElement.dataset.intro !== "pending" &&
         isAuroraScene() &&
@@ -122,7 +130,7 @@ export function Hero() {
         }
       };
       const onError = () => {
-        const src = v.getAttribute("src");
+        const src = v.getAttribute("src") || v.dataset.src;
         if (src && !v.dataset.errorRecovering) {
           v.dataset.errorRecovering = "1";
           v.src = src;
@@ -288,10 +296,10 @@ export function Hero() {
             controls={false}
             disablePictureInPicture
             disableRemotePlayback
-            preload="auto"
+            preload="none"
             tabIndex={-1}
             aria-hidden="true"
-            src="/videos/aurora.mp4"
+            data-src="/videos/aurora.mp4"
           />
           {/* Light sky: serene daylight clouds */}
           <div className="sky__day">
@@ -313,7 +321,7 @@ export function Hero() {
               preload="none"
               tabIndex={-1}
               aria-hidden="true"
-              src="/videos/sky-day.mp4"
+              data-src="/videos/sky-day.mp4"
             />
           </div>
           <div className="sky__veil" />
