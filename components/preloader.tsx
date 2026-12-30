@@ -885,7 +885,12 @@ export function Preloader() {
     >
       <canvas
         ref={canvasRef}
-        style={{ transitionDuration: `${T.fade}ms`, willChange: "transform" }}
+        style={{
+          transitionDuration: `${T.fade}ms`,
+          willChange: "transform",
+          width: `min(84vw, calc(32vh * ${VB_W} / ${VB_H}), 1020px)`,
+          aspectRatio: `${VB_W} / ${VB_H}`,
+        }}
         className={`block transition-transform ease-[cubic-bezier(0.22,1,0.36,1)] ${
           leaving ? "scale-[1.02]" : "scale-100"
         }`}
