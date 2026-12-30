@@ -13,9 +13,7 @@ import type {
 import { SpotifyLogo } from "@/components/spotify-now";
 import {
   SpotifyAdminPanel,
-  SpotifyPremiumDock,
-  useSpotifyPremiumPlayer,
-  type SpotifyPremiumStatus,
+  useSpotifyPlayerContext,
 } from "@/components/spotify-premium-dock";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HairLine } from "@/components/hairline";
@@ -455,12 +453,11 @@ export function MusicPage() {
   const [playlistTracksLoading, setPlaylistTracksLoading] = useState<string | null>(
     null,
   );
-  const [premiumStatus, setPremiumStatus] = useState<SpotifyPremiumStatus>({
-    authenticated: false,
-    configured: false,
-    oauthConfigured: false,
-    connected: false,
-  });
+  const {
+    status: premiumStatus,
+    refreshStatus: refreshPremiumStatus,
+    player: premiumPlayer,
+  } = useSpotifyPlayerContext();
 
   const load = useCallback(async (fresh = false) => {
     try {
@@ -497,28 +494,10 @@ export function MusicPage() {
     }
   }, []);
 
-  const refreshPremiumStatus = useCallback(async () => {
-    try {
-      const res = await fetch("/api/spotify/player", { cache: "no-store" });
-      if (!res.ok) return;
-      const st = (await res.json()) as Partial<SpotifyPremiumStatus> & { ok?: boolean };
-      if (st.ok) {
-        setPremiumStatus({
-          authenticated: Boolean(st.authenticated),
-          configured: Boolean(st.configured),
-          oauthConfigured: Boolean(st.oauthConfigured),
-          connected: Boolean(st.connected),
-          displayName: st.displayName,
-          product: st.product,
-        });
-      }
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
   const syncRefreshTimerRef = useRef<number | null>(null);
-  const handleTrackSync = useCallback(() => {
+  const activeTrackSig = `${premiumPlayer.currentTrack?.id ?? ""}|${premiumPlayer.paused}`;
+  useEffect(() => {
+    if (!premiumPlayer.currentTrack) return;
     if (syncRefreshTimerRef.current !== null) {
       window.clearTimeout(syncRefreshTimerRef.current);
     }
@@ -527,9 +506,7 @@ export function MusicPage() {
       void load(true);
       window.dispatchEvent(new CustomEvent("shuv-spotify-refresh"));
     }, 1100);
-  }, [load]);
-
-  const premiumPlayer = useSpotifyPremiumPlayer(premiumStatus, handleTrackSync);
+  }, [activeTrackSig, premiumPlayer.currentTrack, load]);
 
   useEffect(() => {
     void load();
@@ -1578,26 +1555,6 @@ export function MusicPage() {
         Powered live by Spotify · Tracks belong to their creators
       </footer>
 
-      <SpotifyPremiumDock
-        studioMode={studioMode}
-        track={premiumPlayer.currentTrack}
-        paused={premiumPlayer.paused}
-        positionMs={premiumPlayer.positionMs}
-        positionAnchorAt={premiumPlayer.positionAnchorAt}
-        durationMs={premiumPlayer.durationMs}
-        volume={premiumPlayer.volume}
-        devices={premiumPlayer.devices}
-        selectedDeviceId={premiumPlayer.selectedDeviceId}
-        browserDeviceId={premiumPlayer.browserDeviceId}
-        error={premiumPlayer.playerError}
-        onTogglePlay={() => void premiumPlayer.togglePlay()}
-        onNext={() => void premiumPlayer.skipNext()}
-        onPrev={() => void premiumPlayer.skipPrev()}
-        onSeek={(ms) => void premiumPlayer.seekTo(ms)}
-        onVolume={(v) => void premiumPlayer.changeVolume(v)}
-        onSelectDevice={(id) => void premiumPlayer.switchDevice(id)}
-        onClose={() => premiumPlayer.clearTrack()}
-      />
       <SpotifyDock embed={embed} onClose={() => setEmbed(null)} studioMode={studioMode} />
       <SongBoardModal open={boardOpen} onClose={() => setBoardOpen(false)} studioMode={studioMode} />
     </div>

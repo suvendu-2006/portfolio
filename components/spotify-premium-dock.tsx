@@ -1,10 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, m } from "framer-motion";
 import { SpotifyLogo } from "@/components/spotify-now";
-import type { StudioModeId } from "@/lib/scene-studio";
+import {
+  hydrateStudioSettings,
+  subscribeStudio,
+  type StudioModeId,
+} from "@/lib/scene-studio";
 
 export interface SpotifyPremiumStatus {
   authenticated: boolean;
@@ -52,6 +67,7 @@ interface SpotifySdkPlayer {
   connect: () => Promise<boolean>;
   disconnect: () => void;
   addListener: (event: string, cb: (payload: unknown) => void) => boolean;
+  activateElement?: () => Promise<void>;
   togglePlay: () => Promise<void>;
   previousTrack: () => Promise<void>;
   nextTrack: () => Promise<void>;
@@ -80,6 +96,8 @@ function formatMs(ms: number): string {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
+const WEB_PLAYER_NAME = "Portfolio Web Player";
+
 export function useSpotifyPremiumPlayer(
   status: SpotifyPremiumStatus,
   onTrackChange?: (track: PremiumPlayerTrack, paused: boolean) => void,
@@ -96,9 +114,16 @@ export function useSpotifyPremiumPlayer(
   const [currentTrack, setCurrentTrack] = useState<PremiumPlayerTrack | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const playerRef = useRef<SpotifySdkPlayer | null>(null);
+  const browserDeviceIdRef = useRef<string | null>(null);
+  const selectedDeviceIdRef = useRef<string | null>(null);
+  const devicesRef = useRef<SpotifyDevice[]>([]);
   const lastSigRef = useRef<string>("");
   const onTrackChangeRef = useRef(onTrackChange);
   onTrackChangeRef.current = onTrackChange;
+
+  useEffect(() => {
+    selectedDeviceIdRef.current = selectedDeviceId;
+  }, [selectedDeviceId]);
 
   const fetchFreshToken = useCallback(async (): Promise<string> => {
     const res = await fetch("/api/spotify/player?withToken=1", { cache: "no-store" });
@@ -106,17 +131,44 @@ export function useSpotifyPremiumPlayer(
     return data.accessToken || "";
   }, []);
 
-  const refreshDevices = useCallback(async () => {
-    if (!status.authenticated || !status.connected) return;
+  const refreshDevices = useCallback(async (): Promise<SpotifyDevice[]> => {
+    if (!status.authenticated || !status.connected) return [];
     try {
       const res = await fetch("/api/spotify/player?state=1", { cache: "no-store" });
-      const data = (await res.json()) as { devices?: SpotifyDevice[] };
+      const data = (await res.json()) as {
+        devices?: SpotifyDevice[];
+        activeDeviceId?: string | null;
+      };
       if (Array.isArray(data.devices)) {
+        devicesRef.current = data.devices;
         setDevices(data.devices);
+        // Heal stale selectedDeviceId if it's gone from Spotify's live device list
+        const curSel = selectedDeviceIdRef.current;
+        const curBrowser = browserDeviceIdRef.current;
+        const curSelExists =
+          curSel &&
+          (curSel === curBrowser || data.devices.some((d) => d.id === curSel));
+        if (!curSelExists) {
+          const fallback =
+            (curBrowser && data.devices.some((d) => d.id === curBrowser)
+              ? curBrowser
+              : null) ??
+            data.devices.find((d) => d.name === WEB_PLAYER_NAME)?.id ??
+            curBrowser ??
+            data.devices.find((d) => d.isActive)?.id ??
+            data.devices[0]?.id ??
+            null;
+          if (fallback) {
+            selectedDeviceIdRef.current = fallback;
+            setSelectedDeviceId(fallback);
+          }
+        }
+        return data.devices;
       }
     } catch {
       /* ignore */
     }
+    return [];
   }, [status.authenticated, status.connected]);
 
   // Mount official Spotify Web Playback SDK when Pro Admin + Premium connected
@@ -127,7 +179,7 @@ export function useSpotifyPremiumPlayer(
     const initPlayer = () => {
       if (disposed || !window.Spotify || playerRef.current) return;
       const player = new window.Spotify.Player({
-        name: "Portfolio Web Player",
+        name: WEB_PLAYER_NAME,
         getOAuthToken: (cb) => {
           void fetchFreshToken().then((tok) => {
             if (tok) cb(tok);
@@ -139,8 +191,19 @@ export function useSpotifyPremiumPlayer(
       player.addListener("ready", (payload) => {
         const p = payload as { device_id?: string };
         if (p?.device_id) {
+          browserDeviceIdRef.current = p.device_id;
           setBrowserDeviceId(p.device_id);
-          setSelectedDeviceId((cur) => cur || p.device_id || null);
+          // Only preserve selectedDeviceId if user explicitly chose a live external device
+          const curSel = selectedDeviceIdRef.current;
+          const keepingExternal =
+            curSel &&
+            devicesRef.current.some(
+              (d) => d.id === curSel && d.name !== WEB_PLAYER_NAME,
+            );
+          if (!keepingExternal) {
+            selectedDeviceIdRef.current = p.device_id;
+            setSelectedDeviceId(p.device_id);
+          }
           setSdkReady(true);
           setPlayerError(null);
           void refreshDevices();
@@ -149,6 +212,12 @@ export function useSpotifyPremiumPlayer(
 
       player.addListener("not_ready", () => {
         setSdkReady(false);
+        // Reconnect quietly if Spotify dropped the WebSocket while browser was idle
+        window.setTimeout(() => {
+          if (!disposed && playerRef.current) {
+            void playerRef.current.connect();
+          }
+        }, 1200);
       });
 
       player.addListener("initialization_error", (payload) => {
@@ -215,29 +284,84 @@ export function useSpotifyPremiumPlayer(
         playerRef.current.disconnect();
         playerRef.current = null;
       }
+      browserDeviceIdRef.current = null;
       setSdkReady(false);
     };
   }, [status.authenticated, status.connected, fetchFreshToken, refreshDevices]);
 
+  const pickTargetDeviceId = useCallback((): string | undefined => {
+    const sel = selectedDeviceIdRef.current;
+    const browserId = browserDeviceIdRef.current;
+    const live = devicesRef.current;
+    if (sel && (sel === browserId || live.some((d) => d.id === sel))) {
+      return sel;
+    }
+    return (
+      browserId ??
+      live.find((d) => d.name === WEB_PLAYER_NAME)?.id ??
+      live.find((d) => d.isActive)?.id ??
+      live[0]?.id ??
+      undefined
+    );
+  }, []);
+
   const callPlaybackApi = useCallback(
-    async (payload: Record<string, unknown>) => {
+    async (payload: Record<string, unknown>, retryOn404 = true): Promise<boolean> => {
       setPlayerError(null);
-      const res = await fetch("/api/spotify/player", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        error?: string;
+      const send = async (bodyPayload: Record<string, unknown>) => {
+        const res = await fetch("/api/spotify/player", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(bodyPayload),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+          resolvedDeviceId?: string | null;
+          devices?: SpotifyDevice[];
+        };
+        return { res, data };
       };
+
+      let { res, data } = await send({
+        preferredDeviceName: WEB_PLAYER_NAME,
+        ...payload,
+      });
+
+      if (res.status === 404 && retryOn404) {
+        if (playerRef.current && !browserDeviceIdRef.current) {
+          void playerRef.current.connect();
+        }
+        await new Promise((r) => setTimeout(r, 650));
+        const liveList = await refreshDevices();
+        const refreshedTarget =
+          browserDeviceIdRef.current ??
+          liveList.find((d) => d.name === WEB_PLAYER_NAME)?.id ??
+          liveList.find((d) => d.isActive)?.id ??
+          liveList[0]?.id;
+        ({ res, data } = await send({
+          preferredDeviceName: WEB_PLAYER_NAME,
+          ...payload,
+          ...(refreshedTarget ? { deviceId: refreshedTarget } : {}),
+        }));
+      }
+
+      if (Array.isArray(data.devices)) {
+        devicesRef.current = data.devices;
+        setDevices(data.devices);
+      }
+      if (data.resolvedDeviceId) {
+        selectedDeviceIdRef.current = data.resolvedDeviceId;
+        setSelectedDeviceId(data.resolvedDeviceId);
+      }
+
       if (!res.ok || !data.ok) {
         setPlayerError(data.error || "Playback command failed.");
         return false;
       }
       return true;
     },
-    [],
+    [refreshDevices],
   );
 
   const playUri = useCallback(
@@ -247,7 +371,8 @@ export function useSpotifyPremiumPlayer(
       offsetUri?: string;
       fallbackMeta?: Partial<PremiumPlayerTrack>;
     }) => {
-      const targetDevice = selectedDeviceId || browserDeviceId || undefined;
+      void playerRef.current?.activateElement?.();
+      const targetDevice = pickTargetDeviceId();
       if (opts.fallbackMeta?.title) {
         const optimTrack: PremiumPlayerTrack = {
           id: opts.fallbackMeta.id || "",
@@ -277,78 +402,102 @@ export function useSpotifyPremiumPlayer(
       }
       return ok;
     },
-    [selectedDeviceId, browserDeviceId, callPlaybackApi, refreshDevices],
+    [pickTargetDeviceId, callPlaybackApi, refreshDevices],
   );
 
   const togglePlay = useCallback(async () => {
-    const targetDevice = selectedDeviceId || browserDeviceId;
-    if (playerRef.current && targetDevice === browserDeviceId) {
-      await playerRef.current.togglePlay();
-      return;
+    void playerRef.current?.activateElement?.();
+    const targetDevice = pickTargetDeviceId();
+    if (playerRef.current && sdkReady && targetDevice === browserDeviceIdRef.current) {
+      try {
+        await playerRef.current.togglePlay();
+        return;
+      } catch {
+        /* fallback to REST control */
+      }
     }
-    await callPlaybackApi({
+    const ok = await callPlaybackApi({
       action: paused ? "resume" : "pause",
-      deviceId: targetDevice || undefined,
+      deviceId: targetDevice,
     });
-    setPaused((p) => !p);
-  }, [selectedDeviceId, browserDeviceId, paused, callPlaybackApi]);
+    if (ok) setPaused((p) => !p);
+  }, [pickTargetDeviceId, sdkReady, paused, callPlaybackApi]);
 
   const skipNext = useCallback(async () => {
-    const targetDevice = selectedDeviceId || browserDeviceId;
-    if (playerRef.current && targetDevice === browserDeviceId) {
-      await playerRef.current.nextTrack();
-      return;
+    void playerRef.current?.activateElement?.();
+    const targetDevice = pickTargetDeviceId();
+    if (playerRef.current && sdkReady && targetDevice === browserDeviceIdRef.current) {
+      try {
+        await playerRef.current.nextTrack();
+        return;
+      } catch {
+        /* fallback to REST */
+      }
     }
-    await callPlaybackApi({ action: "next", deviceId: targetDevice || undefined });
-  }, [selectedDeviceId, browserDeviceId, callPlaybackApi]);
+    await callPlaybackApi({ action: "next", deviceId: targetDevice });
+  }, [pickTargetDeviceId, sdkReady, callPlaybackApi]);
 
   const skipPrev = useCallback(async () => {
-    const targetDevice = selectedDeviceId || browserDeviceId;
-    if (playerRef.current && targetDevice === browserDeviceId) {
-      await playerRef.current.previousTrack();
-      return;
+    void playerRef.current?.activateElement?.();
+    const targetDevice = pickTargetDeviceId();
+    if (playerRef.current && sdkReady && targetDevice === browserDeviceIdRef.current) {
+      try {
+        await playerRef.current.previousTrack();
+        return;
+      } catch {
+        /* fallback to REST */
+      }
     }
-    await callPlaybackApi({ action: "previous", deviceId: targetDevice || undefined });
-  }, [selectedDeviceId, browserDeviceId, callPlaybackApi]);
+    await callPlaybackApi({ action: "previous", deviceId: targetDevice });
+  }, [pickTargetDeviceId, sdkReady, callPlaybackApi]);
 
   const seekTo = useCallback(
     async (ms: number) => {
-      const targetDevice = selectedDeviceId || browserDeviceId;
+      const targetDevice = pickTargetDeviceId();
       setPositionMs(ms);
       setPositionAnchorAt(Date.now());
-      if (playerRef.current && targetDevice === browserDeviceId) {
-        await playerRef.current.seek(ms);
-        return;
+      if (playerRef.current && sdkReady && targetDevice === browserDeviceIdRef.current) {
+        try {
+          await playerRef.current.seek(ms);
+          return;
+        } catch {
+          /* fallback to REST */
+        }
       }
       await callPlaybackApi({
         action: "seek",
         positionMs: ms,
-        deviceId: targetDevice || undefined,
+        deviceId: targetDevice,
       });
     },
-    [selectedDeviceId, browserDeviceId, callPlaybackApi],
+    [pickTargetDeviceId, sdkReady, callPlaybackApi],
   );
 
   const changeVolume = useCallback(
     async (nextVol: number) => {
       const clamped = Math.min(1, Math.max(0, nextVol));
       setVolume(clamped);
-      const targetDevice = selectedDeviceId || browserDeviceId;
-      if (playerRef.current && targetDevice === browserDeviceId) {
-        await playerRef.current.setVolume(clamped);
-        return;
+      const targetDevice = pickTargetDeviceId();
+      if (playerRef.current && sdkReady && targetDevice === browserDeviceIdRef.current) {
+        try {
+          await playerRef.current.setVolume(clamped);
+          return;
+        } catch {
+          /* fallback to REST */
+        }
       }
       await callPlaybackApi({
         action: "volume",
         volumePercent: Math.round(clamped * 100),
-        deviceId: targetDevice || undefined,
+        deviceId: targetDevice,
       });
     },
-    [selectedDeviceId, browserDeviceId, callPlaybackApi],
+    [pickTargetDeviceId, sdkReady, callPlaybackApi],
   );
 
   const switchDevice = useCallback(
     async (deviceId: string) => {
+      selectedDeviceIdRef.current = deviceId;
       setSelectedDeviceId(deviceId);
       await callPlaybackApi({ action: "transfer", deviceId });
       window.setTimeout(() => void refreshDevices(), 600);
@@ -376,8 +525,95 @@ export function useSpotifyPremiumPlayer(
     changeVolume,
     switchDevice,
     refreshDevices,
-    clearTrack: () => setCurrentTrack(null),
+    clearTrack: () => {
+      if (playerRef.current && !paused) {
+        void playerRef.current.togglePlay().catch(() => {});
+      }
+      setCurrentTrack(null);
+      setPlayerError(null);
+    },
   };
+}
+
+interface SpotifyPlayerContextValue {
+  status: SpotifyPremiumStatus;
+  refreshStatus: () => Promise<void>;
+  player: ReturnType<typeof useSpotifyPremiumPlayer>;
+}
+
+const SpotifyPlayerContext = createContext<SpotifyPlayerContextValue | null>(null);
+
+export function useSpotifyPlayerContext(): SpotifyPlayerContextValue {
+  const ctx = useContext(SpotifyPlayerContext);
+  if (!ctx) {
+    throw new Error("useSpotifyPlayerContext must be used inside SpotifyPlayerProvider");
+  }
+  return ctx;
+}
+
+export function SpotifyPlayerProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<SpotifyPremiumStatus>({
+    authenticated: false,
+    configured: false,
+    oauthConfigured: false,
+    connected: false,
+  });
+  const [studioMode, setStudioMode] = useState<StudioModeId>("classic");
+
+  const refreshStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/spotify/player", { cache: "no-store" });
+      if (!res.ok) return;
+      const st = (await res.json()) as Partial<SpotifyPremiumStatus> & { ok?: boolean };
+      if (st.ok) {
+        setStatus({
+          authenticated: Boolean(st.authenticated),
+          configured: Boolean(st.configured),
+          oauthConfigured: Boolean(st.oauthConfigured),
+          connected: Boolean(st.connected),
+          displayName: st.displayName,
+          product: st.product,
+        });
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshStatus();
+    const { settings } = hydrateStudioSettings();
+    setStudioMode(settings.mode);
+    return subscribeStudio((s) => setStudioMode(s.mode));
+  }, [refreshStatus]);
+
+  const player = useSpotifyPremiumPlayer(status);
+
+  return (
+    <SpotifyPlayerContext.Provider value={{ status, refreshStatus, player }}>
+      {children}
+      <SpotifyPremiumDock
+        studioMode={studioMode}
+        track={player.currentTrack}
+        paused={player.paused}
+        positionMs={player.positionMs}
+        positionAnchorAt={player.positionAnchorAt}
+        durationMs={player.durationMs}
+        volume={player.volume}
+        devices={player.devices}
+        selectedDeviceId={player.selectedDeviceId}
+        browserDeviceId={player.browserDeviceId}
+        error={player.playerError}
+        onTogglePlay={() => void player.togglePlay()}
+        onNext={() => void player.skipNext()}
+        onPrev={() => void player.skipPrev()}
+        onSeek={(ms) => void player.seekTo(ms)}
+        onVolume={(v) => void player.changeVolume(v)}
+        onSelectDevice={(id) => void player.switchDevice(id)}
+        onClose={() => player.clearTrack()}
+      />
+    </SpotifyPlayerContext.Provider>
+  );
 }
 
 export function SpotifyAdminPanel({
@@ -635,7 +871,9 @@ export function SpotifyPremiumDock({
   onSelectDevice: (id: string) => void;
   onClose: () => void;
 }) {
+  const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
+  const [minimized, setMinimized] = useState(false);
   useEffect(() => setMounted(true), []);
   if (!mounted || (!track && !error)) return null;
 
@@ -643,6 +881,51 @@ export function SpotifyPremiumDock({
     studioMode === "studio"
       ? "bottom-[max(4.6rem,calc(env(safe-area-inset-bottom)+4rem))] sm:bottom-5"
       : "bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:bottom-5";
+
+  if (minimized && track) {
+    return createPortal(
+      <div
+        aria-label="Spotify Premium mini player"
+        className={`fixed right-3 ${mobileBottomClass} z-[92] flex items-center gap-2 rounded-full border border-white/15 bg-[#0b0d12]/[0.96] py-1.5 pl-2 pr-2.5 text-white shadow-[0_14px_34px_-10px_rgba(0,0,0,0.85)] sm:right-5 ${
+          studioMode === "studio" ? "studio-music-font" : ""
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setMinimized(false)}
+          className="flex min-w-0 items-center gap-2 text-left"
+          title="Expand Spotify player"
+        >
+          {track.art ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={track.art} alt="" className="size-7 shrink-0 rounded-full object-cover" />
+          ) : (
+            <SpotifyLogo className="size-5 shrink-0" />
+          )}
+          <span className="max-w-[130px] truncate text-xs font-semibold text-white">
+            {track.title}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={onTogglePlay}
+          aria-label={paused ? "Play" : "Pause"}
+          className="grid size-7 shrink-0 place-items-center rounded-full bg-[#1DB954] text-xs font-bold text-[#08110b]"
+        >
+          {paused ? "▶" : "⏸"}
+        </button>
+        <button
+          type="button"
+          onClick={onNext}
+          aria-label="Next track"
+          className="grid size-6 shrink-0 place-items-center rounded-full bg-white/10 text-[10px] hover:bg-white/20"
+        >
+          ⏭
+        </button>
+      </div>,
+      document.body,
+    );
+  }
 
   return createPortal(
     <AnimatePresence>
@@ -662,13 +945,33 @@ export function SpotifyPremiumDock({
               <SpotifyLogo className="size-3.5 shrink-0" />
               <span>Spotify Premium</span>
             </span>
-            <button
-              type="button"
-              onClick={onClose}
-              className="font-mono uppercase tracking-[0.16em] text-white/55 hover:text-white"
-            >
-              Close
-            </button>
+            <div className="flex items-center gap-3">
+              {pathname !== "/music" && (
+                <Link
+                  href="/music"
+                  className="font-mono uppercase tracking-[0.14em] text-white/70 hover:text-white"
+                >
+                  Music ↗
+                </Link>
+              )}
+              {track && (
+                <button
+                  type="button"
+                  onClick={() => setMinimized(true)}
+                  aria-label="Minimize Spotify player"
+                  className="font-mono uppercase tracking-[0.16em] text-white/55 hover:text-white"
+                >
+                  Min
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="font-mono uppercase tracking-[0.16em] text-white/55 hover:text-white"
+              >
+                Close
+              </button>
+            </div>
           </div>
 
           <div className="space-y-3 p-4">
