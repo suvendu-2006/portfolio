@@ -85,14 +85,14 @@ export async function POST(req: Request) {
   const password = typeof body?.password === "string" ? body.password : "";
 
   if (!verifyAdminPassword(password)) {
-    recordFailedLogin(ip);
+    await recordFailedLogin(ip);
     return NextResponse.json(
       { ok: false, error: "Incorrect admin passphrase." },
       { status: 401, headers: NO_STORE },
     );
   }
 
-  clearFailedLogins(ip);
+  await clearFailedLogins(ip);
   const token = createAdminSessionToken();
   return NextResponse.json(
     { ok: true, authenticated: true },

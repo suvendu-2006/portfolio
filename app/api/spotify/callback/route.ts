@@ -1,4 +1,9 @@
-import { getEnvValue, isAdminRequest, parseCookies } from "@/lib/admin-auth";
+import {
+  escapeHtml,
+  getEnvValue,
+  isAdminRequest,
+  parseCookies,
+} from "@/lib/admin-auth";
 import { saveStoredSpotifyPlayerAuth } from "@/lib/public-thinking-store";
 import {
   buildSpotifyBasicAuthHeader,
@@ -14,7 +19,7 @@ function renderPage(title: string, body: string) {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${title}</title>
+<title>${escapeHtml(title)}</title>
 <style>
   body { background: #0a0a0b; color: #f4f4f5; font-family: ui-sans-serif, system-ui, sans-serif;
          display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 24px; }
@@ -51,9 +56,16 @@ export async function GET(req: Request) {
     return new Response(
       renderPage(
         "Spotify Auth Cancelled",
-        `<h1>Spotify authorization declined (${errorParam})</h1><p>Please try again from the Music page.</p><a href="/music">Return to Music</a>`,
+        `<h1>Spotify authorization declined (${escapeHtml(errorParam)})</h1><p>Please try again from the Music page.</p><a href="/music">Return to Music</a>`,
       ),
-      { status: 400, headers: { "Content-Type": "text/html" } },
+      {
+        status: 400,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store",
+        },
+      },
     );
   }
 
@@ -99,9 +111,16 @@ export async function GET(req: Request) {
     return new Response(
       renderPage(
         "Token Exchange Failed",
-        `<h1>Spotify token exchange failed (${tokenRes.status})</h1><p>Make sure Redirect URI in your Spotify Developer Dashboard includes <code>${redirectUri}</code>.</p><p>${errText.slice(0, 220)}</p><a href="/music">Return to Music</a>`,
+        `<h1>Spotify token exchange failed (${tokenRes.status})</h1><p>Make sure Redirect URI in your Spotify Developer Dashboard includes <code>${escapeHtml(redirectUri)}</code>.</p><p>${escapeHtml(errText.slice(0, 220))}</p><a href="/music">Return to Music</a>`,
       ),
-      { status: 502, headers: { "Content-Type": "text/html" } },
+      {
+        status: 502,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store",
+        },
+      },
     );
   }
 
@@ -151,12 +170,14 @@ export async function GET(req: Request) {
   return new Response(
     renderPage(
       "Spotify Connected",
-      `<h1>Spotify Premium connected (${displayName})</h1><p>Account tier: <code>${product}</code>. Full-track Web Playback &amp; remote device control are now active on your Music page.</p><a href="/music">Back to Music</a>`,
+      `<h1>Spotify Premium connected (${escapeHtml(displayName)})</h1><p>Account tier: <code>${escapeHtml(product)}</code>. Full-track Web Playback &amp; remote device control are now active on your Music page.</p><a href="/music">Back to Music</a>`,
     ),
     {
       status: 200,
       headers: {
-        "Content-Type": "text/html",
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
         "Set-Cookie": "shuv_sp_oauth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
       },
     },

@@ -1,23 +1,61 @@
+import {
+  escapeHtml,
+  getEnvValue,
+  isAdminRequest,
+  parseCookies,
+} from "@/lib/admin-auth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 /**
- * WakaTime OAuth callback — exchanges the authorization code for tokens
- * and shows the refresh token once, so it can be stored in the site's
- * environment (the same pattern as the Spotify connection).
+ * WakaTime OAuth callback — requires Pro Admin + valid state cookie before
+ * exchanging code and displaying the refresh token once.
  */
 export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const code = url.searchParams.get("code");
-  if (!code) {
+  if (!isAdminRequest(request)) {
     return new Response(
-      page("Authorization failed or was cancelled — no code came back."),
-      { status: 400, headers: { "Content-Type": "text/html" } }
+      page("<h1>Pro Admin required</h1><p>Sign in as Pro Admin before connecting WakaTime.</p>"),
+      {
+        status: 401,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store",
+        },
+      },
     );
   }
-  const clientId = process.env.WAKATIME_CLIENT_ID;
-  const clientSecret = process.env.WAKATIME_CLIENT_SECRET;
+
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  const cookies = parseCookies(request.headers.get("cookie"));
+
+  if (!code || !state || !cookies.shuv_wt_oauth_state || state !== cookies.shuv_wt_oauth_state) {
+    return new Response(
+      page("Authorization failed or was cancelled — missing code or state mismatch."),
+      {
+        status: 400,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store",
+        },
+      },
+    );
+  }
+
+  const clientId = getEnvValue("WAKATIME_CLIENT_ID");
+  const clientSecret = getEnvValue("WAKATIME_CLIENT_SECRET");
   if (!clientId || !clientSecret) {
     return new Response(page("WakaTime OAuth app not configured yet."), {
       status: 501,
-      headers: { "Content-Type": "text/html" },
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+      },
     });
   }
   const redirectUri = `${url.origin}/api/wakatime/callback`;
@@ -36,25 +74,40 @@ export async function GET(request: Request) {
   if (!tokenRes.ok) {
     return new Response(page(`Token exchange failed (${tokenRes.status}).`), {
       status: 502,
-      headers: { "Content-Type": "text/html" },
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+      },
     });
   }
   const token = (await tokenRes.json()) as { refresh_token?: string };
   if (!token.refresh_token) {
     return new Response(page("No refresh token came back — try authorizing again."), {
       status: 502,
-      headers: { "Content-Type": "text/html" },
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+      },
     });
   }
 
   return new Response(
     page(
       `<h1>Connected ✓</h1>
-       <p>Copy this refresh token and send it to your AI assistant to finish the setup:</p>
-       <div class="token">${token.refresh_token}</div>
-       <p class="note">It lives only in the site's environment — it never appears on the public site.</p>`
+       <p>Copy this refresh token into your server environment variables:</p>
+       <div class="token">${escapeHtml(token.refresh_token)}</div>
+       <p class="note">It lives only in the site's environment — it never appears on the public site.</p>`,
     ),
-    { headers: { "Content-Type": "text/html" } }
+    {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+        "Set-Cookie": "shuv_wt_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+      },
+    },
   );
 }
 

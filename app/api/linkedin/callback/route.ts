@@ -1,4 +1,5 @@
 import {
+  escapeHtml,
   getEnvValue,
   isAdminRequest,
   parseCookies,
@@ -14,7 +15,7 @@ function renderPage(title: string, body: string) {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${title}</title>
+<title>${escapeHtml(title)}</title>
 <style>
   body { background: #0a0a0b; color: #f4f4f5; font-family: ui-sans-serif, system-ui, sans-serif;
          display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 24px; }
@@ -85,9 +86,16 @@ export async function GET(req: Request) {
     return new Response(
       renderPage(
         "Token Exchange Failed",
-        `<h1>Token exchange failed (${tokenRes.status})</h1><p>Double-check your redirect URL in LinkedIn Developers matches <code>${redirectUri}</code>.</p><a href="/?space=public-thinking">Return to Public thinking</a>`,
+        `<h1>Token exchange failed (${tokenRes.status})</h1><p>Double-check your redirect URL in LinkedIn Developers matches <code>${escapeHtml(redirectUri)}</code>.</p><a href="/?space=public-thinking">Return to Public thinking</a>`,
       ),
-      { status: 502, headers: { "Content-Type": "text/html" } },
+      {
+        status: 502,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store",
+        },
+      },
     );
   }
 
@@ -140,11 +148,13 @@ export async function GET(req: Request) {
   return new Response(
     renderPage(
       "LinkedIn Connected",
-      `<h1>LinkedIn connected (${userInfo.name || "Profile"})</h1><p>Pro Admin can now publish posts directly to your LinkedIn feed from your portfolio.</p><a href="/?space=public-thinking">Back to Public thinking</a>`,
+      `<h1>LinkedIn connected (${escapeHtml(userInfo.name || "Profile")})</h1><p>Pro Admin can now publish posts directly to your LinkedIn feed from your portfolio.</p><a href="/?space=public-thinking">Back to Public thinking</a>`,
     ),
     {
       headers: {
-        "Content-Type": "text/html",
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
         "Set-Cookie": "shuv_li_oauth_state=; Path=/; HttpOnly; Max-Age=0",
       },
     },

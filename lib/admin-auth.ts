@@ -168,9 +168,44 @@ export function getClientIp(req: Request): string {
   );
 }
 
+const LOGIN_RL_TTL_SECONDS = 15 * 60;
+const LOGIN_RL_KEY_PREFIX = "portfolio:admin_login_rl:v1:";
+
+export function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getLoginRlKey(ip: string): string {
+  const ipHash = crypto.createHash("sha256").update(ip).digest("hex").slice(0, 24);
+  return `${LOGIN_RL_KEY_PREFIX}${ipHash}`;
+}
+
 export async function checkLoginRateLimit(
   ip: string,
 ): Promise<{ allowed: boolean; retryAfterSec?: number }> {
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      const key = getLoginRlKey(ip);
+      const count = await redis.get<number>(key);
+      if (typeof count === "number" && count >= RATE_LIMIT_MAX_ATTEMPTS) {
+        const ttl = await redis.ttl(key);
+        return {
+          allowed: false,
+          retryAfterSec: ttl > 0 ? ttl : LOGIN_RL_TTL_SECONDS,
+        };
+      }
+      return { allowed: true };
+    } catch {
+      /* fallback cleanly to memory */
+    }
+  }
+
   const now = Date.now();
   const entry = localAttempts.get(ip);
   if (entry && entry.resetAt > now && entry.count >= RATE_LIMIT_MAX_ATTEMPTS) {
@@ -182,7 +217,7 @@ export async function checkLoginRateLimit(
   return { allowed: true };
 }
 
-export function recordFailedLogin(ip: string): void {
+export async function recordFailedLogin(ip: string): Promise<void> {
   const now = Date.now();
   const existing = localAttempts.get(ip);
   if (!existing || existing.resetAt <= now) {
@@ -190,8 +225,29 @@ export function recordFailedLogin(ip: string): void {
   } else {
     existing.count += 1;
   }
+
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      const key = getLoginRlKey(ip);
+      const count = await redis.incr(key);
+      if (count === 1) {
+        await redis.expire(key, LOGIN_RL_TTL_SECONDS);
+      }
+    } catch {
+      /* ignore transient Redis failure */
+    }
+  }
 }
 
-export function clearFailedLogins(ip: string): void {
+export async function clearFailedLogins(ip: string): Promise<void> {
   localAttempts.delete(ip);
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      await redis.del(getLoginRlKey(ip));
+    } catch {
+      /* ignore */
+    }
+  }
 }
