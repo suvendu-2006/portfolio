@@ -71,7 +71,11 @@ export function SiteStarButton({
     setBusy(true);
 
     try {
-      const res = await fetch("/api/site-star", { method: "POST" });
+      const res = await fetch("/api/site-star", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: nextStarred ? "star" : "unstar" }),
+      });
       const data = (await res.json()) as {
         ok?: boolean;
         count?: number;
