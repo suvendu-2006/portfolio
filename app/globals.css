@@ -374,15 +374,25 @@ main > section {
   color: rgb(var(--accent));
 }
 
-/* ink-fill text — solid crisp ink so variable fonts never show hollow or overlapping stroke seams */
+/* ink-fill text — outlined text inks itself solid while scrolling in;
+   --ink-fill (0→1) is driven by components/ink-fill.tsx + footer-wordmark */
 .ink-fill {
-  color: rgb(var(--ink));
-  -webkit-text-stroke: 0;
-  background-image: none;
+  color: transparent;
+  -webkit-text-stroke: 1.25px rgb(var(--ink) / 0.8);
+  background-image: linear-gradient(rgb(var(--ink)), rgb(var(--ink)));
+  background-repeat: no-repeat;
+  background-size: calc(var(--ink-fill, 1) * 100%) 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
 }
+/* the accent serif word keeps its mint fill — never outline it */
 .ink-fill .text-accent {
-  color: rgb(var(--accent));
   -webkit-text-stroke: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ink-fill {
+    --ink-fill: 1;
+  }
 }
 
 /* giant footer wordmark — opaque clip mask + element opacity prevents double-alpha seams in E/D */
