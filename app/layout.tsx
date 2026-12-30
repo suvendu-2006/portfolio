@@ -65,6 +65,7 @@ const hand = Caveat({
   subsets: ["latin"],
   variable: "--font-hand",
   display: "swap",
+  preload: false,
 });
 
 const journal = EB_Garamond({
@@ -118,7 +119,7 @@ const spectral = Spectral({
   weight: ["400", "500", "600", "700"],
   variable: "--font-spectral",
   display: "swap",
-  preload: true,
+  preload: false,
 });
 
 /* Ancient & Classical Foundry Fonts (lazy-loaded on demand) */
