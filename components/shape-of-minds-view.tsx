@@ -119,8 +119,10 @@ function drawFallbackPaper2D(
  */
 function PaperTextureBackground({
   settings,
+  prefer2D = false,
 }: {
   settings: PaperTextureSettings;
+  prefer2D?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -128,25 +130,65 @@ function PaperTextureBackground({
     const canvas = canvasRef.current;
     if (!canvas) return;
     let raf = 0;
+    let disposed = false;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, prefer2D ? 1.5 : 2);
     const rect = canvas.getBoundingClientRect();
     const width = Math.max(2, Math.round((rect.width || window.innerWidth) * dpr));
     const height = Math.max(2, Math.round((rect.height || window.innerHeight) * dpr));
     canvas.width = width;
     canvas.height = height;
 
-    const gl = canvas.getContext("webgl", {
-      alpha: false,
-      antialias: false,
-      preserveDrawingBuffer: false,
-    });
+    const draw2D = () => {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const r = canvas.getBoundingClientRect();
+      const nw = Math.max(2, Math.round((r.width || window.innerWidth) * dpr));
+      const nh = Math.max(2, Math.round((r.height || window.innerHeight) * dpr));
+      if (canvas.width !== nw || canvas.height !== nh) {
+        canvas.width = nw;
+        canvas.height = nh;
+      }
+      drawFallbackPaper2D(ctx, canvas.width, canvas.height, settings);
+    };
+
+    // On mobile viewports, skip allocating an extra WebGL context to avoid
+    // iOS Safari / Android Chrome GPU context exhaustion crashes.
+    if (prefer2D) {
+      draw2D();
+      const onResize = () => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(draw2D);
+      };
+      window.addEventListener("resize", onResize);
+      return () => {
+        disposed = true;
+        cancelAnimationFrame(raf);
+        window.removeEventListener("resize", onResize);
+      };
+    }
+
+    let gl: WebGLRenderingContext | null = null;
+    try {
+      gl = canvas.getContext("webgl", {
+        alpha: false,
+        antialias: false,
+        preserveDrawingBuffer: false,
+      });
+    } catch {
+      gl = null;
+    }
 
     if (!gl) {
-      const ctx = canvas.getContext("2d");
-      if (ctx) drawFallbackPaper2D(ctx, width, height, settings);
+      draw2D();
       return;
     }
+
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      if (!disposed) draw2D();
+    };
+    canvas.addEventListener("webglcontextlost", handleContextLost, false);
 
     const vsSrc = `
       attribute vec2 a_pos;
@@ -158,7 +200,7 @@ function PaperTextureBackground({
     `;
 
     const fsSrc = `
-      precision highp float;
+      precision mediump float;
       varying vec2 v_uv;
       uniform vec2 u_res;
       uniform vec3 u_base;
@@ -260,91 +302,120 @@ function PaperTextureBackground({
       }
     `;
 
-    const compile = (type: number, src: string) => {
-      const sh = gl.createShader(type);
-      if (!sh) return null;
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) return null;
-      return sh;
-    };
+    let vs: WebGLShader | null = null;
+    let fs: WebGLShader | null = null;
+    let prog: WebGLProgram | null = null;
+    let buf: WebGLBuffer | null = null;
+    let ro: ResizeObserver | null = null;
 
-    const vs = compile(gl.VERTEX_SHADER, vsSrc);
-    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
-    if (!vs || !fs) {
-      const ctx = canvas.getContext("2d");
-      if (ctx) drawFallbackPaper2D(ctx, width, height, settings);
-      return;
+    try {
+      const compile = (type: number, src: string) => {
+        if (!gl) return null;
+        const sh = gl.createShader(type);
+        if (!sh) return null;
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) return null;
+        return sh;
+      };
+
+      vs = compile(gl.VERTEX_SHADER, vsSrc);
+      fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+      if (!vs || !fs) {
+        draw2D();
+        return;
+      }
+
+      prog = gl.createProgram();
+      if (!prog) {
+        draw2D();
+        return;
+      }
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        draw2D();
+        return;
+      }
+
+      buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+        gl.STATIC_DRAW,
+      );
+
+      const renderFrame = () => {
+        if (disposed || !gl || !prog || gl.isContextLost()) return;
+        const r = canvas.getBoundingClientRect();
+        const nw = Math.max(2, Math.round((r.width || window.innerWidth) * dpr));
+        const nh = Math.max(2, Math.round((r.height || window.innerHeight) * dpr));
+        if (canvas.width !== nw || canvas.height !== nh) {
+          canvas.width = nw;
+          canvas.height = nh;
+        }
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.useProgram(prog);
+
+        const posLoc = gl.getAttribLocation(prog, "a_pos");
+        if (posLoc >= 0) {
+          gl.enableVertexAttribArray(posLoc);
+          gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+        }
+
+        const [br, bg, bb] = hexToRgbNorm(settings.baseColor);
+        const [fr, fg, fb] = hexToRgbNorm(settings.foldColor);
+
+        gl.uniform2f(gl.getUniformLocation(prog, "u_res"), canvas.width, canvas.height);
+        gl.uniform3f(gl.getUniformLocation(prog, "u_base"), br, bg, bb);
+        gl.uniform3f(gl.getUniformLocation(prog, "u_fold"), fr, fg, fb);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_contrast"), settings.contrast);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_roughness"), settings.roughness);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_fiber"), settings.fiber);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_fiberSize"), settings.fiberSize);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_crumples"), settings.crumples);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_crumpleSize"), settings.crumpleSize);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_folds"), settings.folds);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_fade"), settings.fade);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_drops"), settings.drops);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_foldCount"), settings.foldCount);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_scale"), settings.scale);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_seed"), settings.seed);
+
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      };
+
+      renderFrame();
+      if (typeof ResizeObserver !== "undefined") {
+        ro = new ResizeObserver(() => {
+          cancelAnimationFrame(raf);
+          raf = requestAnimationFrame(renderFrame);
+        });
+        ro.observe(canvas);
+      }
+    } catch {
+      draw2D();
     }
 
-    const prog = gl.createProgram();
-    if (!prog) return;
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
-
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
-      gl.STATIC_DRAW,
-    );
-
-    const renderFrame = () => {
-      const r = canvas.getBoundingClientRect();
-      const nw = Math.max(2, Math.round((r.width || window.innerWidth) * dpr));
-      const nh = Math.max(2, Math.round((r.height || window.innerHeight) * dpr));
-      if (canvas.width !== nw || canvas.height !== nh) {
-        canvas.width = nw;
-        canvas.height = nh;
-      }
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.useProgram(prog);
-
-      const posLoc = gl.getAttribLocation(prog, "a_pos");
-      gl.enableVertexAttribArray(posLoc);
-      gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
-
-      const [br, bg, bb] = hexToRgbNorm(settings.baseColor);
-      const [fr, fg, fb] = hexToRgbNorm(settings.foldColor);
-
-      gl.uniform2f(gl.getUniformLocation(prog, "u_res"), canvas.width, canvas.height);
-      gl.uniform3f(gl.getUniformLocation(prog, "u_base"), br, bg, bb);
-      gl.uniform3f(gl.getUniformLocation(prog, "u_fold"), fr, fg, fb);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_contrast"), settings.contrast);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_roughness"), settings.roughness);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_fiber"), settings.fiber);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_fiberSize"), settings.fiberSize);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_crumples"), settings.crumples);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_crumpleSize"), settings.crumpleSize);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_folds"), settings.folds);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_fade"), settings.fade);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_drops"), settings.drops);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_foldCount"), settings.foldCount);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_scale"), settings.scale);
-      gl.uniform1f(gl.getUniformLocation(prog, "u_seed"), settings.seed);
-
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-    };
-
-    renderFrame();
-    const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(renderFrame);
-    });
-    ro.observe(canvas);
-
     return () => {
+      disposed = true;
       cancelAnimationFrame(raf);
-      ro.disconnect();
-      gl.deleteBuffer(buf);
-      gl.deleteProgram(prog);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
+      canvas.removeEventListener("webglcontextlost", handleContextLost);
+      ro?.disconnect();
+      if (gl && !gl.isContextLost()) {
+        try {
+          if (buf) gl.deleteBuffer(buf);
+          if (prog) gl.deleteProgram(prog);
+          if (vs) gl.deleteShader(vs);
+          if (fs) gl.deleteShader(fs);
+        } catch {
+          /* ignore */
+        }
+      }
     };
-  }, [settings]);
+  }, [settings, prefer2D]);
 
   return (
     <canvas
@@ -440,11 +511,13 @@ function MindPortraitFrame({ mind }: { mind: ShapeMind }) {
   const isLoaded = loadedSrc === mind.portrait && erroredSrc !== mind.portrait;
 
   return (
-    <div className="relative mx-auto aspect-[5/6] w-full max-w-[200px] overflow-hidden border border-[#3D372B]/15 bg-[#EFE6D0]/60">
-      {/* 4x4 Vintage Butterfly Plate Mosaic Placeholder */}
+    <div className="relative mx-auto aspect-[5/6] w-full max-w-[200px] overflow-hidden border border-[#3D372B]/15 bg-[#EFE6D0]">
+      {/* 4x4 Vintage Butterfly Plate Mosaic Placeholder (hidden once portrait loads) */}
       <div
         aria-hidden="true"
-        className="grid h-full w-full grid-cols-4 grid-rows-4 gap-1 p-2"
+        className={`grid h-full w-full grid-cols-4 grid-rows-4 gap-1 p-2 transition-opacity duration-200 ${
+          isLoaded ? "opacity-0" : "opacity-100"
+        }`}
       >
         {COLLAGE_SPRITES.map((src, i) => (
           <div key={src} className="flex items-center justify-center">
@@ -461,7 +534,7 @@ function MindPortraitFrame({ mind }: { mind: ShapeMind }) {
         ))}
       </div>
 
-      {/* Authentic Portrait Cross-Fade */}
+      {/* Authentic Portrait — crisp instant opaque display once loaded */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         key={mind.id}
@@ -469,7 +542,7 @@ function MindPortraitFrame({ mind }: { mind: ShapeMind }) {
         alt={mind.name}
         onLoad={() => setLoadedSrc(mind.portrait)}
         onError={() => setErroredSrc(mind.portrait)}
-        className={`absolute inset-0 h-full w-full object-cover object-[center_20%] transition-opacity duration-300 ${
+        className={`absolute inset-0 h-full w-full object-cover object-[center_20%] ${
           isLoaded ? "opacity-100" : "opacity-0"
         }`}
       />
@@ -531,6 +604,9 @@ export function ShapeOfMindsView() {
   const [activeTrait, setActiveTrait] = useState<string | null>(null);
   const [playing, setPlaying] = useState<boolean>(true);
   const [rightDrawer, setRightDrawer] = useState<RightDrawerTab>("profile");
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth < 768 : false,
+  );
   const [paper, setPaper] = useState<PaperTextureSettings>(
     DEFAULT_PAPER_SETTINGS,
   );
@@ -539,7 +615,7 @@ export function ShapeOfMindsView() {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
 
-  // Hydrate saved paper shader settings and focused mind from highlights/data.md
+  // Hydrate saved paper shader settings, viewport flag, and focused mind from highlights/data.md
   useEffect(() => {
     setPaper(loadSavedPaperSettings());
     paperHydratedRef.current = true;
@@ -547,6 +623,10 @@ export function ShapeOfMindsView() {
     if (focused && SHAPE_MINDS.some((m) => m.id === focused)) {
       setSelectedId(focused);
     }
+    const syncViewport = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    syncViewport();
     if (window.innerWidth < 768) {
       setRightDrawer("none");
     }
@@ -554,11 +634,13 @@ export function ShapeOfMindsView() {
       const nextId = (e as CustomEvent<string>).detail;
       if (nextId && SHAPE_MINDS.some((m) => m.id === nextId)) {
         setSelectedId(nextId);
-        setRightDrawer("profile");
+        if (window.innerWidth >= 768) setRightDrawer("profile");
       }
     };
+    window.addEventListener("resize", syncViewport);
     window.addEventListener("shuv-shape-focus-mind", onFocusMind);
     return () => {
+      window.removeEventListener("resize", syncViewport);
       window.removeEventListener("shuv-shape-focus-mind", onFocusMind);
     };
   }, []);
@@ -873,8 +955,12 @@ export function ShapeOfMindsView() {
       const rightReserve =
         isDesktop && rightDrawer !== "none" ? 360 : isDesktop ? 56 : 0;
       const originX = (cw - rightReserve) * (isDesktop ? 0.55 : 0.5) + s.pan.x;
-      const originY = ch * (isDesktop ? 0.5 : 0.54) + s.pan.y;
-      const effZoom = s.zoom * Math.max(0.68, Math.min(1.12, ch / 820));
+      const originY = ch * 0.5 + s.pan.y;
+      const effZoom =
+        s.zoom *
+        (isDesktop
+          ? Math.max(0.68, Math.min(1.12, ch / 820))
+          : Math.max(0.42, Math.min(0.62, cw / 690)));
 
       const proj = nodes.map((n) =>
         projectNode3D(n.x, n.y, n.z, spinRef.current, originX, originY, effZoom),
@@ -978,21 +1064,23 @@ export function ShapeOfMindsView() {
         const labelAlpha =
           isHovered || isSelected || n.elevated
             ? 1
-            : Math.max(0.22, nodeAlpha * 0.92);
+            : Math.max(isDesktop ? 0.22 : 0.38, nodeAlpha * 0.92);
         ctx.save();
         ctx.globalAlpha = labelAlpha;
         ctx.font = `400 ${
-          isHovered || isSelected ? 15.5 : n.elevated ? 14.5 : 13
+          isDesktop
+            ? isHovered || isSelected ? 15.5 : n.elevated ? 14.5 : 13
+            : isHovered || isSelected ? 12.5 : 10.5
         }px ${SERIF_STACK}`;
         ctx.fillStyle = INK;
         ctx.textBaseline = "middle";
-        const labelX = p.px + spriteSize * 0.44 + 5;
+        const labelX = p.px + spriteSize * 0.44 + (isDesktop ? 5 : 4);
         ctx.fillText(n.mind.name, labelX, p.py + 1);
         if (isHovered || isSelected) {
           const tw = ctx.measureText(n.mind.name).width;
           ctx.beginPath();
-          ctx.moveTo(labelX, p.py + 10);
-          ctx.lineTo(labelX + tw, p.py + 10);
+          ctx.moveTo(labelX, p.py + (isDesktop ? 10 : 8));
+          ctx.lineTo(labelX + tw, p.py + (isDesktop ? 10 : 8));
           ctx.strokeStyle = "rgba(61, 55, 43, 0.48)";
           ctx.lineWidth = 0.85;
           ctx.stroke();
@@ -1037,8 +1125,12 @@ export function ShapeOfMindsView() {
     const rightReserve =
       isDesktop && rightDrawer !== "none" ? 360 : isDesktop ? 56 : 0;
     const originX = (cw - rightReserve) * (isDesktop ? 0.55 : 0.5) + stateRef.current.pan.x;
-    const originY = ch * (isDesktop ? 0.5 : 0.54) + stateRef.current.pan.y;
-    const effZoom = stateRef.current.zoom * Math.max(0.68, Math.min(1.12, ch / 820));
+    const originY = ch * 0.5 + stateRef.current.pan.y;
+    const effZoom =
+      stateRef.current.zoom *
+      (isDesktop
+        ? Math.max(0.68, Math.min(1.12, ch / 820))
+        : Math.max(0.42, Math.min(0.62, cw / 690)));
 
     let best: ShapeMind | null = null;
     let bestDist = 44;
@@ -1086,75 +1178,58 @@ export function ShapeOfMindsView() {
 
   return (
     <div
-      className="shape-of-minds-root relative min-h-screen w-full overflow-hidden select-none text-[#3D372B]"
+      className="shape-of-minds-root relative min-h-screen w-full overflow-x-clip bg-[#EFE6D0] text-[#3D372B] md:overflow-hidden md:select-none"
       style={{ fontFamily: SERIF_STACK, fontWeight: 400 }}
     >
-      {/* Living WebGL2 / Canvas Paper Texture */}
-      <PaperTextureBackground settings={paper} />
+      {/* Living WebGL (desktop) / Crisp 2D Canvas (mobile) Paper Texture */}
+      <PaperTextureBackground settings={paper} prefer2D={isMobile} />
 
-      {/* Interactive Swarm Canvas */}
-      <canvas
-        ref={canvasRef}
-        onPointerDown={(e) => {
-          dragRef.current = {
-            active: true,
-            moved: false,
-            startX: e.clientX,
-            startY: e.clientY,
-            basePanX: pan.x,
-            basePanY: pan.y,
-          };
-        }}
-        onPointerMove={(e) => {
-          if (dragRef.current.active) {
-            const dx = e.clientX - dragRef.current.startX;
-            const dy = e.clientY - dragRef.current.startY;
-            if (Math.hypot(dx, dy) > 4) dragRef.current.moved = true;
-            if (dragRef.current.moved) {
-              setPan({
-                x: dragRef.current.basePanX + dx,
-                y: dragRef.current.basePanY + dy,
-              });
-              return;
-            }
-          }
-          const hit = findMindAt(e.clientX, e.clientY);
-          setHoveredId(hit?.id ?? null);
-          canvasRef.current!.style.cursor = hit ? "pointer" : dragRef.current.active ? "grabbing" : "grab";
-        }}
-        onPointerUp={(e) => {
-          const wasMoved = dragRef.current.moved;
-          dragRef.current.active = false;
-          if (!wasMoved) {
-            const hit = findMindAt(e.clientX, e.clientY);
-            if (hit) {
-              setSelectedId(hit.id);
-              setRightDrawer("profile");
-            }
-          }
-        }}
-        onPointerLeave={() => {
-          dragRef.current.active = false;
-          setHoveredId(null);
-        }}
-        className="fixed inset-0 z-10 h-full w-full touch-none"
-      />
-
-      {/* Top-Left Editorial Header & Dimensions Selector (clear of left dock & mobile right rail) */}
+      {/* Top-Left Editorial Header & Dimensions Selector */}
       <section
         aria-label="Shape of Minds overview"
-        className="pointer-events-none relative z-20 max-w-[440px] pl-5 pr-14 pt-5 md:pl-8 md:pr-4 md:pt-7"
+        className="pointer-events-none relative z-20 border-b border-[#3D372B]/[0.1] bg-[#F1E3C4]/85 px-4 pb-3 pt-4 backdrop-blur-sm md:max-w-[440px] md:border-b-0 md:bg-transparent md:pb-0 md:pl-8 md:pr-4 md:pt-7 md:backdrop-blur-none"
       >
-        <h1 className="text-[1.95rem] font-normal leading-tight tracking-[-0.02em] text-[#3D372B] sm:text-[2.2rem]">
+        <h1 className="text-[1.65rem] font-normal leading-tight tracking-[-0.02em] text-[#3D372B] sm:text-[2.2rem]">
           Shape of Minds
         </h1>
-        <p className="mt-2.5 max-w-[330px] text-[14px] font-normal leading-[1.45] text-[#3D372B]">
+        <p className="mt-1.5 max-w-[330px] text-[13.5px] font-normal leading-[1.45] text-[#3D372B]/85 md:mt-2.5 md:text-[14px] md:text-[#3D372B]">
           An attempt to visually map the commonality across the pioneering minds
           of AI, engineering, and ancient thought.
         </p>
 
-        {/* Dimensions Row with Dictionary-Meaning Hover Tooltips */}
-        <div className="pointer-events-auto mt-3.5 text-[13.5px] font-normal leading-[1.68] text-[#3D372B]">
+        {/* Mobile: sleek single-row scrollable Dimensions pills */}
+        <div
+          role="tablist"
+          aria-label="Dimensions"
+          className="pointer-events-auto -mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden"
+        >
+          {SHAPE_DIMENSIONS.map((dim) => {
+            const active = dim.id === dimension;
+            return (
+              <button
+                key={dim.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setDimension(dim.id);
+                  setSelectedId(dim.featuredMindId);
+                  setActiveTrait(null);
+                }}
+                className={`shrink-0 rounded-full border px-3 py-1 text-[12.5px] font-normal transition-colors ${
+                  active
+                    ? "border-[#3D372B] bg-[#3D372B] text-[#F6EFDD]"
+                    : "border-[#3D372B]/20 bg-[#F6EFDD]/80 text-[#3D372B]"
+                }`}
+              >
+                {dim.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Desktop: original inline underlined serif Dimensions row with tooltips */}
+        <div className="pointer-events-auto mt-3.5 hidden text-[13.5px] font-normal leading-[1.68] text-[#3D372B] md:block">
           <span className="mr-1.5">Dimensions:</span>
           <span className="inline-flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             {SHAPE_DIMENSIONS.map((dim, idx) => {
@@ -1189,10 +1264,256 @@ export function ShapeOfMindsView() {
         </div>
       </section>
 
-      {/* Bottom-Left Trait Frequency Legend */}
+      {/* Interactive Swarm Canvas (dedicated framed stage on mobile, full viewport on desktop) */}
+      <div className="relative z-10 h-[44dvh] min-h-[300px] max-h-[390px] w-full overflow-hidden border-b border-[#3D372B]/[0.12] md:static md:h-auto md:min-h-0 md:max-h-none md:overflow-visible md:border-b-0">
+        <canvas
+          ref={canvasRef}
+          onPointerDown={(e) => {
+            dragRef.current = {
+              active: true,
+              moved: false,
+              startX: e.clientX,
+              startY: e.clientY,
+              basePanX: pan.x,
+              basePanY: pan.y,
+            };
+          }}
+          onPointerMove={(e) => {
+            if (dragRef.current.active) {
+              const dx = e.clientX - dragRef.current.startX;
+              const dy = e.clientY - dragRef.current.startY;
+              if (Math.hypot(dx, dy) > 4) dragRef.current.moved = true;
+              if (dragRef.current.moved) {
+                setPan({
+                  x: dragRef.current.basePanX + dx,
+                  y: dragRef.current.basePanY + dy,
+                });
+                return;
+              }
+            }
+            const hit = findMindAt(e.clientX, e.clientY);
+            setHoveredId(hit?.id ?? null);
+            if (canvasRef.current) {
+              canvasRef.current.style.cursor = hit
+                ? "pointer"
+                : dragRef.current.active
+                  ? "grabbing"
+                  : "grab";
+            }
+          }}
+          onPointerUp={(e) => {
+            const wasMoved = dragRef.current.moved;
+            dragRef.current.active = false;
+            if (!wasMoved) {
+              const hit = findMindAt(e.clientX, e.clientY);
+              if (hit) {
+                setSelectedId(hit.id);
+                if (!isMobile) setRightDrawer("profile");
+              }
+            }
+          }}
+          onPointerLeave={() => {
+            dragRef.current.active = false;
+            setHoveredId(null);
+          }}
+          className="h-full w-full touch-none md:fixed md:inset-0 md:z-10"
+        />
+
+        {/* Mobile Floating Stage Controls (replaces cramped vertical right rail on phones) */}
+        <div className="pointer-events-auto absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 rounded-full border border-[#3D372B]/[0.18] bg-[#F6EFDD]/95 px-1.5 py-1 shadow-sm backdrop-blur-sm md:hidden">
+          <button
+            type="button"
+            aria-label={playing ? "Pause swarm motion" : "Play swarm motion"}
+            onClick={() => setPlaying((p) => !p)}
+            className="grid size-7 place-items-center rounded-full text-[#3D372B] active:bg-[#3D372B]/10"
+          >
+            {playing ? (
+              <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden="true">
+                <rect x="6.5" y="5" width="3.5" height="14" rx="0.8" />
+                <rect x="14" y="5" width="3.5" height="14" rx="0.8" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden="true">
+                <path d="M7.5 5.2v13.6L18.5 12z" />
+              </svg>
+            )}
+          </button>
+          <button
+            type="button"
+            aria-label="Reset view"
+            onClick={resetView}
+            className="grid size-7 place-items-center rounded-full text-[#3D372B] active:bg-[#3D372B]/10"
+          >
+            <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M3 3v5h5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom out"
+            onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.15).toFixed(2))))}
+            className="grid size-7 place-items-center rounded-full text-[15px] text-[#3D372B] active:bg-[#3D372B]/10"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            onClick={() => setZoom((z) => Math.min(1.85, Number((z + 0.15).toFixed(2))))}
+            className="grid size-7 place-items-center rounded-full text-[15px] text-[#3D372B] active:bg-[#3D372B]/10"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            aria-label="Customize paper texture"
+            aria-pressed={rightDrawer === "paper"}
+            onClick={() =>
+              setRightDrawer((prev) => (prev === "paper" ? "none" : "paper"))
+            }
+            className={`grid size-7 place-items-center rounded-full text-[#3D372B] transition-colors ${
+              rightDrawer === "paper" ? "bg-[#3D372B] text-[#F6EFDD]" : "active:bg-[#3D372B]/10"
+            }`}
+          >
+            <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+              <circle cx="9" cy="7" r="1.8" fill="currentColor" />
+              <circle cx="15" cy="12" r="1.8" fill="currentColor" />
+              <circle cx="11" cy="17" r="1.8" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+
+        <p className="pointer-events-none absolute bottom-3 left-3 z-20 rounded-full bg-[#F6EFDD]/85 px-2.5 py-0.5 text-[10.5px] text-[#3D372B]/75 backdrop-blur-sm md:hidden">
+          Tap a butterfly · Drag to pan
+        </p>
+      </div>
+
+      {/* Mobile Content Flow: Traits Filter Strip + Solid Readable Mind Profile Card */}
+      <div className="relative z-20 space-y-4 px-3 pb-[max(6.2rem,calc(env(safe-area-inset-bottom)+5.2rem))] pt-3 md:hidden">
+        {/* Scrollable Shared Traits Filter Pills */}
+        <div>
+          <p className="mb-1.5 px-1 text-[11.5px] uppercase tracking-[0.08em] text-[#3D372B]/65">
+            Shared traits · {dimMeta.label}
+          </p>
+          <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {traitCounts.map((item) => {
+              const active = activeTrait === item.trait;
+              return (
+                <button
+                  key={item.trait}
+                  type="button"
+                  onClick={() =>
+                    setActiveTrait((prev) => (prev === item.trait ? null : item.trait))
+                  }
+                  className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition-colors ${
+                    active
+                      ? "border-[#3D372B] bg-[#3D372B] text-[#F6EFDD]"
+                      : "border-[#3D372B]/18 bg-[#F6EFDD] text-[#3D372B]"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: item.color }}
+                  />
+                  <span>{item.trait}</span>
+                  <span className="opacity-60 tabular-nums">{item.count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Selected Mind Profile Card — Solid Opaque Parchment (zero bleed-through) */}
+        <article className="space-y-4 rounded-2xl border border-[#3D372B]/[0.16] bg-[#F6EFDD] p-5 shadow-sm">
+          <div className="flex items-start gap-4">
+            <div className="w-[104px] shrink-0">
+              <MindPortraitFrame mind={activeMind} />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1 pt-0.5">
+              <p className="text-[10.5px] uppercase tracking-[0.12em] text-[#3D372B]/60">
+                Selected mind
+              </p>
+              <h2 className="text-[1.28rem] font-normal leading-tight tracking-[-0.01em] text-[#3D372B]">
+                {activeMind.name}
+              </h2>
+              <p className="text-[12.5px] leading-snug text-[#3D372B]/80">
+                {activeMind.dates}
+              </p>
+              <p className="text-[12.5px] leading-snug text-[#3D372B]/75">
+                {activeMind.role}
+              </p>
+            </div>
+          </div>
+
+          <p className="text-[14px] leading-[1.62] text-[#3D372B]">
+            {mindEntry.note}
+          </p>
+
+          <div className="space-y-2 border-t border-[#3D372B]/[0.12] pt-3">
+            <p className="text-[12px] uppercase tracking-[0.08em] text-[#3D372B]/65">
+              {dimMeta.label} traits
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {mindEntry.traits.map((trait) => {
+                const color = getTraitColor(trait);
+                const matching = activeTrait === trait;
+                return (
+                  <button
+                    key={trait}
+                    type="button"
+                    onClick={() =>
+                      setActiveTrait((prev) => (prev === trait ? null : trait))
+                    }
+                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] ${
+                      matching
+                        ? "border-[#3D372B] bg-[#3D372B] text-[#F6EFDD]"
+                        : "border-[#3D372B]/15 bg-[#EFE6D0]/70 text-[#3D372B]"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: color }}
+                    />
+                    <span>{trait}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#3D372B]/[0.12] pt-3 text-[12.5px]">
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              {mindEntry.sources.map((src) => (
+                <a
+                  key={src.url}
+                  href={src.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline decoration-[#3D372B]/35 underline-offset-4"
+                >
+                  {src.label} ↗
+                </a>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => openPersonMarkdownDoc(activeMind.id)}
+              className="font-medium underline decoration-[#3D372B]/50 underline-offset-4"
+            >
+              {activeMind.id}.md ↗
+            </button>
+          </div>
+        </article>
+      </div>
+
+      {/* Desktop Bottom-Left Trait Frequency Legend */}
       <aside
         aria-label="Traits shared across minds"
-        className="pointer-events-none fixed bottom-5 left-4 z-20 hidden max-w-[320px] sm:block md:left-[76px]"
+        className="pointer-events-none fixed bottom-5 left-[76px] z-20 hidden max-w-[320px] md:block"
       >
         <div className="pointer-events-auto space-y-1.5">
           <p className="text-[13.5px] font-normal text-[#3D372B]">
@@ -1250,12 +1571,10 @@ export function ShapeOfMindsView() {
         </div>
       </aside>
 
-      {/* Bottom-Right Canvas Zoom + / - */}
+      {/* Desktop Bottom-Right Canvas Zoom + / - */}
       <div
-        className={`fixed bottom-[76px] z-20 flex flex-col gap-1 transition-all duration-200 md:bottom-6 ${
-          rightDrawer === "none"
-            ? "right-14 md:right-16"
-            : "right-14 md:right-[392px]"
+        className={`fixed bottom-6 z-20 hidden flex-col gap-1 transition-all duration-200 md:flex ${
+          rightDrawer === "none" ? "right-16" : "right-[392px]"
         }`}
       >
         <button
@@ -1276,15 +1595,28 @@ export function ShapeOfMindsView() {
         </button>
       </div>
 
-      {/* Right-Docked 320px Frosted Drawer: Selected Mind Profile OR Paper Texture */}
-      {rightDrawer !== "none" && (
+      {/* Mobile backdrop for Paper Texture bottom sheet */}
+      {isMobile && rightDrawer === "paper" && (
+        <div
+          aria-hidden="true"
+          onClick={() => setRightDrawer("none")}
+          className="fixed inset-0 z-30 bg-black/25 md:hidden"
+        />
+      )}
+
+      {/* Right-Docked 320px Drawer on Desktop / Clean Bottom Sheet for Paper Texture on Mobile */}
+      {rightDrawer !== "none" && (!isMobile || rightDrawer === "paper") && (
         <aside
           aria-label={
             rightDrawer === "paper"
               ? "Paper texture customization"
               : `${activeMind.name} profile`
           }
-          className="fixed bottom-[68px] right-[48px] top-0 z-30 flex w-[calc(100vw-48px)] max-w-[320px] flex-col overflow-y-auto border-l border-[#3D372B]/[0.14] bg-[#F1E3C4]/90 px-5 py-6 text-[#3D372B] backdrop-blur-md md:bottom-0 md:right-[52px]"
+          className={
+            isMobile
+              ? "fixed inset-x-0 bottom-[max(4.6rem,calc(env(safe-area-inset-bottom)+4.1rem))] z-40 flex max-h-[70dvh] flex-col overflow-y-auto rounded-t-2xl border-t border-[#3D372B]/[0.18] bg-[#F5ECDA] px-5 py-5 text-[#3D372B] shadow-2xl"
+              : "fixed bottom-0 right-[52px] top-0 z-30 flex w-[320px] flex-col overflow-y-auto border-l border-[#3D372B]/[0.14] bg-[#F1E3C4]/95 px-5 py-6 text-[#3D372B] backdrop-blur-md"
+          }
         >
           {rightDrawer === "profile" ? (
             <div className="space-y-4">
@@ -1581,10 +1913,10 @@ export function ShapeOfMindsView() {
         </aside>
       )}
 
-      {/* Right-Most 52px Vertical Frosted Edge Control Rail */}
+      {/* Desktop Right-Most 52px Vertical Frosted Edge Control Rail */}
       <aside
         aria-label="Shape of Minds controls"
-        className="fixed bottom-[68px] right-0 top-0 z-40 flex w-[48px] flex-col items-center gap-4 border-l border-[#3D372B]/[0.14] bg-[#F1E3C4]/90 py-4 text-[#3D372B] backdrop-blur-md md:bottom-0 md:w-[52px]"
+        className="fixed bottom-0 right-0 top-0 z-40 hidden w-[52px] flex-col items-center gap-4 border-l border-[#3D372B]/[0.14] bg-[#F1E3C4]/95 py-4 text-[#3D372B] backdrop-blur-md md:flex"
       >
         <span className="shape-tip-trigger shape-tip-left" data-tip={playing ? "Pause swarm drift" : "Play swarm drift"}>
           <button

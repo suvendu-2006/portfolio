@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { ShapeOfMindsView } from "./shape-of-minds-view";
@@ -3635,6 +3635,56 @@ function SubItemWorkspaceView({ spaceId }: { spaceId: string }) {
   );
 }
 
+class ShapeOfMindsErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  componentDidCatch(err: unknown) {
+    console.error("Shape of Minds error:", err);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-screen w-full flex-col items-center justify-center bg-[#EFE6D0] px-6 py-16 text-center text-[#3D372B]">
+          <h1 className="font-serif text-2xl font-normal">
+            Shape of Minds couldn&apos;t load on this device
+          </h1>
+          <p className="mt-2 max-w-sm text-sm opacity-75">
+            Tap retry to reload the canvas, or head back to the Journal.
+          </p>
+          <div className="mt-6 flex gap-3">
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false })}
+              className="rounded-full bg-[#3D372B] px-5 py-2 text-xs font-medium text-[#F6EFDD]"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioSpace("home")}
+              className="rounded-full border border-[#3D372B]/25 px-5 py-2 text-xs font-medium text-[#3D372B]"
+            >
+              Back to Journal
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function StudioSpaceView({ spaceId }: { spaceId: string }) {
   const reduced = useReducedMotion();
   const match = findSubItemById(spaceId);
@@ -3775,7 +3825,9 @@ export function StudioSpaceView({ spaceId }: { spaceId: string }) {
           transition={{ duration: 0.2, ease: STUDIO_EASE }}
         >
           {spaceId === "playground" || spaceId === "playground:shape-of-minds" ? (
-            <ShapeOfMindsView />
+            <ShapeOfMindsErrorBoundary>
+              <ShapeOfMindsView />
+            </ShapeOfMindsErrorBoundary>
           ) : spaceId === "playground:highlights" ? (
             <ShapeOfMindsHighlightsView />
           ) : spaceId === "playground:design-md" ? (

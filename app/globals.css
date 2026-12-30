@@ -2180,3 +2180,14 @@ html[data-studio-space="more:sex-education"] .studio-chrome {
   left: 18px;
   transform: none;
 }
+
+/* Disable sticky hover tooltips on mobile/touch screens */
+@media (hover: none), (max-width: 767px) {
+  .shape-tip-trigger[data-tip]:hover::after,
+  .shape-tip-trigger[data-tip]:focus-within::after,
+  .shape-tip-trigger[data-tip]:hover::before,
+  .shape-tip-trigger[data-tip]:focus-within::before {
+    display: none !important;
+    content: none !important;
+  }
+}
