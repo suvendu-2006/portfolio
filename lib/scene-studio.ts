@@ -876,6 +876,7 @@ export function hydrateStudioSettings(): { settings: StudioSettings; fromShare: 
   ensureHistoryListener();
 
   const sp = new URLSearchParams(window.location.search);
+  const urlMode = sp.get("mode");
   const urlSpace = sp.get("space")?.trim();
   let initialSpace = urlSpace || "";
   if (!initialSpace) {
@@ -911,9 +912,11 @@ export function hydrateStudioSettings(): { settings: StudioSettings; fromShare: 
     if (saved) {
       const parsed = sanitizeStudioSettings(JSON.parse(saved));
       const next =
-        urlSpace || sp.get("mode") === "studio"
-          ? { ...parsed, mode: "studio" as const }
-          : parsed;
+        urlMode === "classic"
+          ? { ...parsed, mode: "classic" as const }
+          : urlSpace || urlMode === "studio"
+            ? { ...parsed, mode: "studio" as const }
+            : parsed;
       memorySettings = next;
       applyStudioCssVars(next);
       stampInitialHistoryEntry();
@@ -923,7 +926,9 @@ export function hydrateStudioSettings(): { settings: StudioSettings; fromShare: 
     /* ignore */
   }
 
-  if (urlSpace || sp.get("mode") === "studio") {
+  if (urlMode === "classic") {
+    memorySettings = { ...memorySettings, mode: "classic" };
+  } else if (urlSpace || urlMode === "studio") {
     memorySettings = { ...memorySettings, mode: "studio" };
   }
   applyStudioCssVars(memorySettings);
