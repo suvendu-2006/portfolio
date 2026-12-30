@@ -114,6 +114,35 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    if (!isAdmin) {
+      const metaRes = await fetch(
+        `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}?fields=public,owner(id)`,
+        { headers, cache: "no-store" },
+      );
+      if (metaRes.status === 403 || metaRes.status === 401) {
+        return NextResponse.json(
+          { ok: true, connected: true, needsReconnect: true, tracks: [] },
+          { headers: NO_STORE },
+        );
+      }
+      if (!metaRes.ok) {
+        return NextResponse.json(
+          { ok: false, error: `Spotify error (${metaRes.status})` },
+          { status: 502, headers: NO_STORE },
+        );
+      }
+      const meta = (await metaRes.json()) as {
+        public?: boolean;
+        owner?: { id?: string };
+      };
+      if (meta.public !== true || (auth.userId && meta.owner?.id && meta.owner.id !== auth.userId)) {
+        return NextResponse.json(
+          { ok: false, error: "Playlist is private." },
+          { status: 403, headers: NO_STORE },
+        );
+      }
+    }
+
     const res = await fetch(
       `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}/tracks?limit=50`,
       { headers, cache: "no-store" },

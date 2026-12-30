@@ -1,9 +1,12 @@
 import dns from "node:dns/promises";
 import net from "node:net";
 import { NextRequest, NextResponse } from "next/server";
+import { isAdminRequest } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const NO_STORE = { "Cache-Control": "no-store, max-age=0" };
 
 function isPrivateIpAddress(ip: string): boolean {
   const clean = ip.replace(/^\[|\]$/g, "").toLowerCase();
@@ -59,17 +62,19 @@ async function assertSafePublicUrl(target: URL): Promise<void> {
   if (target.protocol !== "http:" && target.protocol !== "https:") {
     throw new Error("Only http/https URLs supported.");
   }
+  if (target.username || target.password) {
+    throw new Error("Credentials in URLs are not allowed.");
+  }
   if (isPrivateOrLocalHost(target.hostname)) {
     throw new Error("Private or local URLs are blocked.");
   }
   if (!net.isIP(target.hostname.replace(/^\[|\]$/g, ""))) {
-    try {
-      const records = await dns.lookup(target.hostname, { all: true });
-      if (records.some((r) => isPrivateIpAddress(r.address))) {
-        throw new Error("Private or local URLs are blocked.");
-      }
-    } catch (err) {
-      if (err instanceof Error && err.message.includes("blocked")) throw err;
+    const records = await dns.lookup(target.hostname, { all: true }).catch(() => null);
+    if (!records || records.length === 0) {
+      throw new Error("Hostname could not be resolved.");
+    }
+    if (records.some((r) => isPrivateIpAddress(r.address))) {
+      throw new Error("Private or local URLs are blocked.");
     }
   }
 }
@@ -107,9 +112,16 @@ function extractTitle(html: string): string {
 }
 
 export async function GET(req: NextRequest) {
+  if (!isAdminRequest(req)) {
+    return NextResponse.json(
+      { ok: false, error: "Pro Admin authentication required." },
+      { status: 401, headers: NO_STORE }
+    );
+  }
+
   const raw = req.nextUrl.searchParams.get("url")?.trim() ?? "";
   if (!raw) {
-    return NextResponse.json({ ok: false, error: "Enter a URL first." }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "Enter a URL first." }, { status: 400, headers: NO_STORE });
   }
 
   let parsed: URL;

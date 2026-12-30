@@ -153,9 +153,11 @@ function ensureSorted(payload: any) {
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const year = searchParams.get("y") || String(new Date().getFullYear());
+  const rawYear = searchParams.get("y") || "";
+  const currentYear = String(new Date().getFullYear());
+  const year = /^\d{4}$/.test(rawYear) ? rawYear : currentYear;
 
-  if (cache.data && Date.now() - cache.at < 60000) {
+  if (year === currentYear && cache.data && Date.now() - cache.at < 60000) {
     return Response.json(cache.data, {
       headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" },
     });

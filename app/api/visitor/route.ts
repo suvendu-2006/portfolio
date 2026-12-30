@@ -1,34 +1,13 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import { Redis } from "@upstash/redis";
+import { getClientIp, getEnvValue, getRedisClient, isAdminRequest } from "@/lib/admin-auth";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const BASE_START_COUNT = 0;
-const SALT = process.env.VISITOR_SALT || "shuv_portfolio_visitor_secret_salt_2026";
-
-function getRedis(): Redis | null {
-  const url =
-    process.env.UPSTASH_REDIS_REST_URL ||
-    process.env.KV_REST_API_URL ||
-    process.env.STORAGE_REST_API_URL ||
-    process.env.STORAGE_URL ||
-    process.env.REDIS_REST_API_URL;
-  const token =
-    process.env.UPSTASH_REDIS_REST_TOKEN ||
-    process.env.KV_REST_API_TOKEN ||
-    process.env.STORAGE_REST_API_TOKEN ||
-    process.env.STORAGE_TOKEN ||
-    process.env.REDIS_REST_API_TOKEN;
-  if (
-    !url ||
-    !token ||
-    url.includes("[SENSITIVE]") ||
-    token.includes("[SENSITIVE]")
-  ) {
-    return null;
-  }
-  return new Redis({ url, token });
-}
+const SALT = getEnvValue("VISITOR_SALT") || "shuv_portfolio_visitor_secret_salt_2026";
+const NO_STORE = { "Cache-Control": "no-store, max-age=0" };
 
 function parseBrowser(ua: string): string {
   if (!ua) return "Other";
@@ -40,18 +19,14 @@ function parseBrowser(ua: string): string {
   return "Other";
 }
 
-async function hashString(str: string): Promise<string> {
-  const enc = new TextEncoder().encode(str);
-  const buf = await crypto.subtle.digest("SHA-256", enc);
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+function sha256Hex(str: string): string {
+  return crypto.createHash("sha256").update(str, "utf8").digest("hex");
 }
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-    const redis = getRedis();
+    const redis = getRedisClient();
 
     if (!redis) {
       return NextResponse.json({
@@ -60,27 +35,27 @@ export async function GET(req: Request) {
       });
     }
 
-    // Admin reset to make counter strictly real from 0 (protected by explicit server secrets only)
+    // Admin reset to make counter strictly real from 0 (authenticated Pro Admin cookie only)
     if (searchParams.get("reset") === "real") {
-      const secret = searchParams.get("secret") || "";
-      const validSecrets = [
-        process.env.ADMIN_SECRET,
-        process.env.ADMIN_PASSWORD,
-        process.env.VISITOR_SALT,
-      ].filter((v): v is string => Boolean(v && v.length >= 6));
-      if (validSecrets.length === 0 || !validSecrets.includes(secret)) {
-        return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      if (!isAdminRequest(req)) {
+        return NextResponse.json(
+          { ok: false, error: "Unauthorized" },
+          { status: 401, headers: NO_STORE }
+        );
       }
       await redis.del("portfolio:unique_visitors");
       await redis.del("portfolio:visitor_browsers");
       await redis.set("portfolio:visitor_count", 0);
-      return NextResponse.json({
-        ok: true,
-        message: "Reset visitor counter to 0 for real tracking",
-        count: 0,
-        browsers: {},
-        configured: true,
-      });
+      return NextResponse.json(
+        {
+          ok: true,
+          message: "Reset visitor counter to 0 for real tracking",
+          count: 0,
+          browsers: {},
+          configured: true,
+        },
+        { headers: NO_STORE }
+      );
     }
 
     const current = (await redis.get<number>("portfolio:visitor_count")) ?? BASE_START_COUNT;
@@ -103,7 +78,7 @@ export async function POST(req: Request) {
       userAgent
     );
 
-    const redis = getRedis();
+    const redis = getRedisClient();
 
     // If redis is not configured yet, return fallback count
     if (!redis) {
@@ -134,14 +109,11 @@ export async function POST(req: Request) {
       // payload is optional
     }
 
-    const clientIp =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      "127.0.0.1";
+    const clientIp = getClientIp(req);
 
     // Hash IP + UA + Client VID + Salt so no personal data is ever recorded
     const rawFingerprint = `${clientIp}::${userAgent}::${body.vid || "novid"}::${SALT}`;
-    const hash = await hashString(rawFingerprint);
+    const hash = sha256Hex(rawFingerprint);
 
     // Atomically check if this fingerprint has been recorded in our unique set
     const isMember = await redis.sismember("portfolio:unique_visitors", hash);

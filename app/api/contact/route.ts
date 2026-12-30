@@ -1,13 +1,36 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
+import { email as publicContactEmail } from "@/data/content";
+import { escapeHtml, getClientIp, getEnvValue, getRedisClient } from "@/lib/admin-auth";
 
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+const NO_STORE = { "Cache-Control": "no-store, max-age=0" };
+const CONTACT_RL_PREFIX = "portfolio:contact:rl:v1:";
+const CONTACT_RL_WINDOW_SEC = 15 * 60;
+const CONTACT_RL_MAX = 5;
+const localContactRl = new Map<string, { count: number; resetAt: number }>();
+
+async function checkAndBumpContactRateLimit(ip: string): Promise<boolean> {
+  const ipHash = crypto.createHash("sha256").update(`contact::${ip}`).digest("hex").slice(0, 24);
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      const key = `${CONTACT_RL_PREFIX}${ipHash}`;
+      const count = await redis.incr(key);
+      if (count === 1) await redis.expire(key, CONTACT_RL_WINDOW_SEC);
+      return count <= CONTACT_RL_MAX;
+    } catch {
+      /* fallback cleanly to memory */
+    }
+  }
+  const now = Date.now();
+  const entry = localContactRl.get(ipHash);
+  if (!entry || entry.resetAt <= now) {
+    localContactRl.set(ipHash, { count: 1, resetAt: now + CONTACT_RL_WINDOW_SEC * 1000 });
+    return true;
+  }
+  entry.count += 1;
+  return entry.count <= CONTACT_RL_MAX;
 }
 
 function cleanSingleLine(v: unknown, max: number): string {
@@ -19,6 +42,17 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(req: Request) {
   const data = await req.json().catch(() => null);
+  if (typeof data?.website === "string" && data.website.trim().length > 0) {
+    return NextResponse.json({ ok: false, message: "Rejected." }, { status: 400, headers: NO_STORE });
+  }
+
+  const allowed = await checkAndBumpContactRateLimit(getClientIp(req));
+  if (!allowed) {
+    return NextResponse.json(
+      { ok: false, message: "Too many messages sent recently. Please wait a few minutes." },
+      { status: 429, headers: NO_STORE }
+    );
+  }
   const name = cleanSingleLine(data?.name, 80) || "Portfolio Visitor";
   const email = cleanSingleLine(data?.email, 160);
   const message =
@@ -47,15 +81,14 @@ export async function POST(req: Request) {
   const safeEmail = escapeHtml(email);
   const safeMessage = escapeHtml(message);
 
-  const apiKey = process.env.RESEND_API_KEY;
+  const apiKey = getEnvValue("RESEND_API_KEY");
   if (!apiKey) {
-    return Response.json(
+    return NextResponse.json(
       { ok: false, message: "Email service not configured (missing RESEND_API_KEY)" },
-      { status: 503 }
+      { status: 503, headers: NO_STORE }
     );
   }
-  const toEmail =
-    process.env.CONTACT_TO_EMAIL || "sahoosuvendukumar84@gmail.com";
+  const toEmail = getEnvValue("CONTACT_TO_EMAIL") || "sahoosuvendukumar84@gmail.com";
 
   try {
     const resend = new Resend(apiKey);
@@ -130,22 +163,23 @@ export async function POST(req: Request) {
       err instanceof Error ? err.message : "Failed to deliver message via API";
     console.error("Failed to send email via Resend:", errorMessage);
 
-    // Fallback: mailto link for client if needed
+    // Fallback: mailto link only if a public contact email is configured (never leak secret CONTACT_TO_EMAIL)
     const subject = `Portfolio message from ${name}`;
     const body = `Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`;
-    const mailto = `mailto:${toEmail}?subject=${encodeURIComponent(
-      subject
-    )}&body=${encodeURIComponent(body)}`;
+    const mailto = publicContactEmail
+      ? `mailto:${publicContactEmail}?subject=${encodeURIComponent(
+          subject
+        )}&body=${encodeURIComponent(body)}`
+      : undefined;
 
     return NextResponse.json(
       {
         ok: false,
         deliveredViaApi: false,
-        fallback: "mailto",
-        mailto,
-        message: "Couldn't send via mail server. Tap below to send via your mail app.",
+        ...(mailto ? { fallback: "mailto", mailto } : {}),
+        message: "Couldn't send via mail server right now. Please try again in a moment.",
       },
-      { status: 500 }
+      { status: 500, headers: NO_STORE }
     );
   }
 }
