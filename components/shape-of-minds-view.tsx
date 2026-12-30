@@ -1137,7 +1137,7 @@ export function ShapeOfMindsView() {
           dragRef.current.active = false;
           setHoveredId(null);
         }}
-        className="fixed inset-0 z-10 h-full w-full touch-none md:left-12"
+        className="fixed inset-0 z-10 h-full w-full touch-none"
       />
 
       {/* Top-Left Editorial Header & Dimensions Selector (clear of left dock & mobile right rail) */}
