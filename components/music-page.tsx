@@ -691,7 +691,7 @@ export function MusicPage() {
       }
     >
       {/* Clean Sticky Header aligned with Portfolio / Mode 2 Studio Aesthetic */}
-      <header className="sticky top-0 z-40 border-b border-line/60 bg-bg/92">
+      <header className="sticky top-0 z-40 border-b border-line/60 bg-bg/95">
         <div className="mx-auto flex h-16 max-w-content items-center justify-between gap-2 px-4 sm:gap-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             <Link
