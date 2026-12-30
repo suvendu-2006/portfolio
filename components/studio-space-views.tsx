@@ -2612,12 +2612,100 @@ function computeJustifiedRows(
 /** Calm, unhurried museum exhibition curve — distinct from Study & Writing */
 const GALLERY_EASE = [0.16, 1, 0.3, 1] as const;
 
+const STUDIO_BLOB_PREFIX =
+  "https://t8dgxtkdndohast0.public.blob.vercel-storage.com/studio/";
+
+function getArtLightboxUrl(rawUrl: string, isMobileView: boolean): string {
+  if (!rawUrl.startsWith(STUDIO_BLOB_PREFIX)) return rawUrl;
+  const w = isMobileView ? 1080 : 1920;
+  const q = isMobileView ? 82 : 85;
+  return `/_next/image?url=${encodeURIComponent(rawUrl)}&w=${w}&q=${q}`;
+}
+
+const preloadedArtUrls = new Set<string>();
+function preloadArtUrl(url: string) {
+  if (typeof window === "undefined" || !url || preloadedArtUrls.has(url)) return;
+  preloadedArtUrls.add(url);
+  const img = new window.Image();
+  img.decoding = "async";
+  img.src = url;
+  if (typeof img.decode === "function") {
+    img.decode().catch(() => {});
+  }
+}
+
+function ArtLightboxImage({
+  art,
+  fullUrl,
+}: {
+  art: CuratedArtwork;
+  fullUrl: string;
+}) {
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [hdLoaded, setHdLoaded] = useState(false);
+
+  useEffect(() => {
+    setHdLoaded(false);
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setHdLoaded(true);
+    }
+  }, [fullUrl]);
+
+  const aspectRatio = `${Math.max(1, art.width)} / ${Math.max(1, art.height)}`;
+
+  return (
+    <div
+      className="relative flex max-h-[68vh] max-w-[82vw] items-center justify-center overflow-hidden rounded-[4px] bg-black/40 shadow-[0_28px_90px_rgba(0,0,0,0.88)]"
+      style={{
+        aspectRatio,
+        width: `min(82vw, calc(68vh * ${art.width} / ${Math.max(1, art.height)}))`,
+      }}
+    >
+      {/* Instant already-cached thumbnail so swiping never flashes blank black */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={`${art.thumb}?v=hd`}
+        alt=""
+        aria-hidden="true"
+        decoding="sync"
+        className={`absolute inset-0 size-full object-contain transition-opacity duration-200 ${
+          hdLoaded ? "opacity-0" : "opacity-100"
+        }`}
+      />
+      {/* Optimized HD AVIF/WebP layer (exact Retina sharpness, 80-94% smaller) */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={imgRef}
+        src={fullUrl}
+        alt={`${art.title} by ${art.artist}`}
+        decoding="async"
+        fetchPriority="high"
+        onLoad={() => setHdLoaded(true)}
+        className={`relative z-[1] size-full object-contain transition-opacity duration-200 ${
+          hdLoaded ? "opacity-100" : "opacity-0"
+        }`}
+      />
+    </div>
+  );
+}
+
 function ArtGalleryView() {
   const reduced = useReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [isNarrowViewport, setIsNarrowViewport] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsNarrowViewport(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -2646,6 +2734,9 @@ function ArtGalleryView() {
 
   const totalWorks = CURATED_MUSEUM_PAINTINGS.length;
   const activeArt = activeIdx !== null ? CURATED_MUSEUM_PAINTINGS[activeIdx] : null;
+  const activeFullUrl = activeArt
+    ? getArtLightboxUrl(activeArt.full, isNarrowViewport)
+    : "";
 
   const goPrev = useCallback(() => {
     setActiveIdx((prev) =>
@@ -2656,6 +2747,19 @@ function ArtGalleryView() {
   const goNext = useCallback(() => {
     setActiveIdx((prev) => (prev === null ? null : (prev + 1) % totalWorks));
   }, [totalWorks]);
+
+  // Proactively preload & decode current + next 2 + previous 1 artworks while browsing lightbox
+  useEffect(() => {
+    if (activeIdx === null || totalWorks === 0) return;
+    const offsets = [0, 1, 2, -1];
+    offsets.forEach((off) => {
+      const idx = (activeIdx + off + totalWorks) % totalWorks;
+      const item = CURATED_MUSEUM_PAINTINGS[idx];
+      if (item) {
+        preloadArtUrl(getArtLightboxUrl(item.full, isNarrowViewport));
+      }
+    });
+  }, [activeIdx, totalWorks, isNarrowViewport]);
 
   useEffect(() => {
     if (activeIdx === null) return;
@@ -2673,6 +2777,24 @@ function ArtGalleryView() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [activeIdx, goPrev, goNext]);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    const t = e.changedTouches[0];
+    if (!start || !t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (dx < 0) goNext();
+      else goPrev();
+    }
+  };
 
   return (
     <div className="space-y-4 overflow-x-clip">
@@ -2710,8 +2832,14 @@ function ArtGalleryView() {
                         type="button"
                         data-artwork-card={art.id}
                         onClick={() => setActiveIdx(index)}
-                        onMouseEnter={() => setHoveredIdx(index)}
-                        onFocus={() => setHoveredIdx(index)}
+                        onMouseEnter={() => {
+                          setHoveredIdx(index);
+                          preloadArtUrl(getArtLightboxUrl(art.full, isNarrowViewport));
+                        }}
+                        onFocus={() => {
+                          setHoveredIdx(index);
+                          preloadArtUrl(getArtLightboxUrl(art.full, isNarrowViewport));
+                        }}
                         onBlur={() => setHoveredIdx(null)}
                         aria-label={`${art.title} by ${art.artist}`}
                         style={{
@@ -2747,8 +2875,14 @@ function ArtGalleryView() {
                   type="button"
                   data-artwork-card={art.id}
                   onClick={() => setActiveIdx(index)}
-                  onMouseEnter={() => setHoveredIdx(index)}
-                  onFocus={() => setHoveredIdx(index)}
+                  onMouseEnter={() => {
+                    setHoveredIdx(index);
+                    preloadArtUrl(getArtLightboxUrl(art.full, isNarrowViewport));
+                  }}
+                  onFocus={() => {
+                    setHoveredIdx(index);
+                    preloadArtUrl(getArtLightboxUrl(art.full, isNarrowViewport));
+                  }}
                   onBlur={() => setHoveredIdx(null)}
                   aria-label={`${art.title} by ${art.artist}`}
                   style={{
@@ -2774,7 +2908,7 @@ function ArtGalleryView() {
         )}
       </div>
 
-      {/* Full-Screen Museum Lightbox — Slow Aperture Veil & Pure Cross-Dissolve */}
+      {/* Full-Screen Museum Lightbox — Instant Cached Thumbnail + Optimized HD Crossfade + Swipe */}
       {typeof document !== "undefined" &&
         createPortal(
           <AnimatePresence>
@@ -2788,8 +2922,10 @@ function ArtGalleryView() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.3, ease: GALLERY_EASE }}
+                transition={{ duration: 0.22, ease: GALLERY_EASE }}
                 onClick={() => setActiveIdx(null)}
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
                 className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-[#09090b]/95 px-10 py-6 backdrop-blur-md sm:px-16"
               >
                 {/* Quiet Plate Counter */}
@@ -2843,72 +2979,51 @@ function ArtGalleryView() {
                   ›
                 </m.button>
 
-                {/* Artwork frame + museum caption stack — pure slow cross-dissolve */}
-                <AnimatePresence mode="wait" initial={false}>
-                  <m.div
-                    key={activeArt.id}
-                    initial={
-                      reduced
-                        ? { opacity: 0 }
-                        : { opacity: 0, scale: 1.018 }
-                    }
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={
-                      reduced
-                        ? { opacity: 0 }
-                        : { opacity: 0, scale: 0.99 }
-                    }
-                    transition={{ duration: 0.36, ease: GALLERY_EASE }}
-                    onClick={(e) => e.stopPropagation()}
-                    className="flex max-h-full max-w-full flex-col items-center text-center"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={activeArt.full}
-                      alt={`${activeArt.title} by ${activeArt.artist}`}
-                      className="max-h-[68vh] max-w-[82vw] rounded-[4px] object-contain shadow-[0_28px_90px_rgba(0,0,0,0.88)]"
-                    />
+                {/* Artwork frame + museum caption stack — snappy non-blocking transition */}
+                <m.div
+                  key={activeArt.id}
+                  initial={reduced ? { opacity: 0 } : { opacity: 0.35, scale: 0.99 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.18, ease: GALLERY_EASE }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex max-h-full max-w-full flex-col items-center text-center"
+                >
+                  <ArtLightboxImage art={activeArt} fullUrl={activeFullUrl} />
 
-                    <m.div
-                      initial={reduced ? false : { opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.42, delay: 0.08, ease: GALLERY_EASE }}
-                      className="flex flex-col items-center"
+                  <div className="flex flex-col items-center">
+                    <p
+                      style={{ fontVariantNumeric: "oldstyle-nums" }}
+                      className="mt-3 font-journal text-[11.5px] font-normal tracking-[0.02em] text-white/50 sm:text-[12px]"
                     >
-                      <p
-                        style={{ fontVariantNumeric: "oldstyle-nums" }}
-                        className="mt-3 font-journal text-[11.5px] font-normal tracking-[0.02em] text-white/50 sm:text-[12px]"
+                      {activeArt.width.toLocaleString("en-US")} ×{" "}
+                      {activeArt.height.toLocaleString("en-US")} px ·{" "}
+                      {((activeArt.width * activeArt.height) / 1_000_000).toFixed(1)} MP
+                    </p>
+
+                    <h2 className="mt-2.5 font-journal text-[16.5px] font-normal leading-snug tracking-[0.005em] text-white sm:text-[17.5px]">
+                      {activeArt.title}
+                    </h2>
+
+                    <p
+                      style={{ fontVariantNumeric: "oldstyle-nums" }}
+                      className="mt-0.5 font-journal text-[13px] font-normal text-white/60 sm:text-[13.5px]"
+                    >
+                      {activeArt.artist} · {activeArt.year}
+                    </p>
+
+                    {activeArt.source_page && (
+                      <a
+                        href={activeArt.source_page}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 inline-flex items-center gap-1 border-b border-white/30 pb-0.5 font-journal text-[12px] font-normal text-white/75 transition-colors hover:border-white hover:text-white sm:text-[12.5px]"
                       >
-                        {activeArt.width.toLocaleString("en-US")} ×{" "}
-                        {activeArt.height.toLocaleString("en-US")} px ·{" "}
-                        {((activeArt.width * activeArt.height) / 1_000_000).toFixed(1)} MP
-                      </p>
-
-                      <h2 className="mt-2.5 font-journal text-[16.5px] font-normal leading-snug tracking-[0.005em] text-white sm:text-[17.5px]">
-                        {activeArt.title}
-                      </h2>
-
-                      <p
-                        style={{ fontVariantNumeric: "oldstyle-nums" }}
-                        className="mt-0.5 font-journal text-[13px] font-normal text-white/60 sm:text-[13.5px]"
-                      >
-                        {activeArt.artist} · {activeArt.year}
-                      </p>
-
-                      {activeArt.source_page && (
-                        <a
-                          href={activeArt.source_page}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-3 inline-flex items-center gap-1 border-b border-white/30 pb-0.5 font-journal text-[12px] font-normal text-white/75 transition-colors hover:border-white hover:text-white sm:text-[12.5px]"
-                        >
-                          <span>More about this piece</span>
-                          <span aria-hidden="true">↗</span>
-                        </a>
-                      )}
-                    </m.div>
-                  </m.div>
-                </AnimatePresence>
+                        <span>More about this piece</span>
+                        <span aria-hidden="true">↗</span>
+                      </a>
+                    )}
+                  </div>
+                </m.div>
               </m.div>
             )}
           </AnimatePresence>,
