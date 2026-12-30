@@ -41,26 +41,251 @@ export type StudioTypefaceId =
   | "space-grotesk"
   | "cormorant"
   | "spectral"
-  | "system";
+  | "system"
+  | "cinzel"
+  | "cinzel-decorative"
+  | "uncial-antiqua"
+  | "unifraktur"
+  | "im-fell-english"
+  | "forum"
+  | "cardo"
+  | "texturina"
+  | "almendra"
+  | "cormorant-unicase";
 
 export const STUDIO_TYPEFACES: ReadonlyArray<{
   id: StudioTypefaceId;
   label: string;
   tag?: string;
   family: string;
+  category: "ancient" | "editorial";
+  era?: string;
+  origin?: string;
+  note?: string;
 }> = [
-  { id: "eb-garamond", label: "EB Garamond", tag: "Journal", family: "var(--font-journal), Georgia, serif" },
-  { id: "bricolage", label: "Bricolage Grotesque", tag: "Site Display", family: "var(--font-display), system-ui, sans-serif" },
-  { id: "inter", label: "Inter", tag: "Site Body", family: "var(--font-body), system-ui, sans-serif" },
-  { id: "playfair", label: "Playfair Display", tag: "Site Serif", family: "var(--font-serif), Georgia, serif" },
-  { id: "caveat", label: "Caveat", tag: "Signature", family: "var(--font-hand), cursive" },
-  { id: "georgia", label: "Georgia", family: "Georgia, 'Times New Roman', serif" },
-  { id: "courier", label: "Courier", family: "'Courier New', Courier, monospace" },
-  { id: "lato", label: "Lato", family: "var(--font-lato), system-ui, sans-serif" },
-  { id: "space-grotesk", label: "Space Grotesk", family: "var(--font-space), system-ui, sans-serif" },
-  { id: "cormorant", label: "Cormorant Garamond", family: "var(--font-cormorant), Georgia, serif" },
-  { id: "spectral", label: "Spectral", tag: "Default", family: "var(--font-spectral), Georgia, serif" },
-  { id: "system", label: "System default", family: "system-ui, -apple-system, sans-serif" },
+  // Ancient & Classical Foundry Collection
+  {
+    id: "cinzel",
+    label: "Cinzel",
+    tag: "Roman",
+    family: "var(--font-cinzel), Georgia, serif",
+    category: "ancient",
+    era: "c. 1st c. CE",
+    origin: "Imperial Roman Epigraphy",
+    note: "Modeled after carved inscriptions along Trajan’s Column — dignified monumental proportions built for stone and title pages.",
+  },
+  {
+    id: "cinzel-decorative",
+    label: "Cinzel Decorative",
+    tag: "Imperial",
+    family: "var(--font-cinzel-dec), Georgia, serif",
+    category: "ancient",
+    era: "Classical Revival",
+    origin: "Trajanic Display Capitals",
+    note: "Ornate sweeping terminals over classical Roman geometry — ideal for illuminated chapter openings and seals.",
+  },
+  {
+    id: "uncial-antiqua",
+    label: "Uncial Antiqua",
+    tag: "Uncial",
+    family: "var(--font-uncial), Georgia, serif",
+    category: "ancient",
+    era: "c. 4th–8th c.",
+    origin: "Monastic Parchment Manuscripts",
+    note: "Inspired by the rounded majuscule book hand used by late-antique Latin and Greek scribes on vellum codices.",
+  },
+  {
+    id: "unifraktur",
+    label: "UnifrakturMaguntia",
+    tag: "Blackletter",
+    family: "var(--font-fraktur), Georgia, serif",
+    category: "ancient",
+    era: "c. 1455",
+    origin: "Mainz & Early German Print",
+    note: "Authentic Gothic Fraktur letterforms descended from Gutenberg’s movable type and medieval Northern scriptoria.",
+  },
+  {
+    id: "im-fell-english",
+    label: "IM Fell English",
+    tag: "1672 Press",
+    family: "var(--font-im-fell), Georgia, serif",
+    category: "ancient",
+    era: "1672 CE",
+    origin: "Oxford University Press",
+    note: "Digitized directly from the historic Fell Types donated by Bishop John Fell — complete with warm letterpress ink irregularity.",
+  },
+  {
+    id: "forum",
+    label: "Forum",
+    tag: "Antiqua",
+    family: "var(--font-forum), Georgia, serif",
+    category: "ancient",
+    era: "Antique Classical",
+    origin: "Roman Architecture & Forums",
+    note: "Calm Roman serif proportions with airy counters and chiseled hairlines that remain surprisingly serene in long prose.",
+  },
+  {
+    id: "cardo",
+    label: "Cardo",
+    tag: "Aldine",
+    family: "var(--font-cardo), Georgia, serif",
+    category: "ancient",
+    era: "c. 1499",
+    origin: "Venetian Renaissance",
+    note: "A scholarly classicist’s serif rooted in Aldus Manutius’s printing house — built for annotated editions, Latin, and ancient philosophy.",
+  },
+  {
+    id: "texturina",
+    label: "Texturina",
+    tag: "Textura",
+    family: "var(--font-texturina), Georgia, serif",
+    category: "ancient",
+    era: "High Medieval",
+    origin: "Calligraphic Textura Quadrata",
+    note: "Blends angular Gothic rhythm with modern optical balance so even blackletter-inspired paragraphs read effortlessly.",
+  },
+  {
+    id: "almendra",
+    label: "Almendra",
+    tag: "Chancery",
+    family: "var(--font-almendra), Georgia, serif",
+    category: "ancient",
+    era: "c. 15th c.",
+    origin: "Late Gothic Chancery Hand",
+    note: "Poetic diagonal strokes and tapered curves bridging medieval illuminated manuscripts and Renaissance humanism.",
+  },
+  {
+    id: "cormorant-unicase",
+    label: "Cormorant Unicase",
+    tag: "Unicase",
+    family: "var(--font-unicase), Georgia, serif",
+    category: "ancient",
+    era: "Byzantine Echo",
+    origin: "Classical Mixed-Case Inscription",
+    note: "Pairs minuscule silhouettes at capital height for dramatic, museum-plaque rhythm and timeless editorial authority.",
+  },
+
+  // Editorial & Modern Studio Collection
+  {
+    id: "eb-garamond",
+    label: "EB Garamond",
+    tag: "Journal",
+    family: "var(--font-journal), Georgia, serif",
+    category: "editorial",
+    era: "16th c. Revival",
+    origin: "Claude Garamont, Paris",
+    note: "Graceful Old-Style humanist book serif tuned for sustained evening reading and marginalia.",
+  },
+  {
+    id: "spectral",
+    label: "Spectral",
+    tag: "Default",
+    family: "var(--font-spectral), Georgia, serif",
+    category: "editorial",
+    era: "Contemporary",
+    origin: "Production Type, Paris",
+    note: "Designed specifically for crisp, screen-native longform essays without losing literary warmth.",
+  },
+  {
+    id: "cormorant",
+    label: "Cormorant Garamond",
+    tag: "Display",
+    family: "var(--font-cormorant), Georgia, serif",
+    category: "editorial",
+    era: "Contemporary",
+    origin: "Christian Thalmann",
+    note: "High-contrast lyrical Garamond revival with sweeping italics suited to art catalogs and essays.",
+  },
+  {
+    id: "playfair",
+    label: "Playfair Display",
+    tag: "Site Serif",
+    family: "var(--font-serif), Georgia, serif",
+    category: "editorial",
+    era: "18th c. Transitional",
+    origin: "Enlightenment Broadsheets",
+    note: "Sharp ball terminals and generous x-height echoing Baskerville and Scotch Roman title pages.",
+  },
+  {
+    id: "bricolage",
+    label: "Bricolage Grotesque",
+    tag: "Site Display",
+    family: "var(--font-display), system-ui, sans-serif",
+    category: "editorial",
+    era: "Neo-Grotesque",
+    origin: "French & British Foundry Roots",
+    note: "Expressive contemporary display grotesque with subtle ink traps and unmistakable warmth.",
+  },
+  {
+    id: "inter",
+    label: "Inter",
+    tag: "Site Body",
+    family: "var(--font-body), system-ui, sans-serif",
+    category: "editorial",
+    era: "Modern UI",
+    origin: "Rasmus Andersson",
+    note: "Neutral high-legibility sans engineered for crisp interfaces, tables, and dense reading.",
+  },
+  {
+    id: "space-grotesk",
+    label: "Space Grotesk",
+    tag: "Geometric",
+    family: "var(--font-space), system-ui, sans-serif",
+    category: "editorial",
+    era: "Modern",
+    origin: "Florian Karsten",
+    note: "Proportional grotesque with idiosyncratic terminals that anchor technical notebooks and labs.",
+  },
+  {
+    id: "lato",
+    label: "Lato",
+    tag: "Humanist",
+    family: "var(--font-lato), system-ui, sans-serif",
+    category: "editorial",
+    era: "Modern",
+    origin: "Łukasz Dziedzic",
+    note: "Quiet semi-rounded sans that feels warm at headline sizes and invisible in long paragraphs.",
+  },
+  {
+    id: "caveat",
+    label: "Caveat",
+    tag: "Signature",
+    family: "var(--font-hand), cursive",
+    category: "editorial",
+    era: "Handwritten",
+    origin: "Brush & Margin Script",
+    note: "Natural variable handwriting used for signatures, annotations, and personal postcards.",
+  },
+  {
+    id: "georgia",
+    label: "Georgia",
+    tag: "Classic Web",
+    family: "Georgia, 'Times New Roman', serif",
+    category: "editorial",
+    era: "1993",
+    origin: "Matthew Carter",
+    note: "Sturdy screen-era transitional serif built to hold authority across every display density.",
+  },
+  {
+    id: "courier",
+    label: "Courier",
+    tag: "Monospace",
+    family: "'Courier New', Courier, monospace",
+    category: "editorial",
+    era: "1955",
+    origin: "IBM Typewriter",
+    note: "Fixed-width slab monospace for raw drafts, screenplays, field logs, and archival notes.",
+  },
+  {
+    id: "system",
+    label: "System default",
+    tag: "Native",
+    family: "system-ui, -apple-system, sans-serif",
+    category: "editorial",
+    era: "OS Native",
+    origin: "Platform UI Stack",
+    note: "Renders in your operating system’s native sans-serif for instant load and pure familiarity.",
+  },
 ];
 
 export interface StudioSettings {
@@ -463,7 +688,165 @@ export function applyStudioCssVars(s: StudioSettings): void {
 let memorySettings: StudioSettings = { ...DEFAULT_STUDIO_SETTINGS };
 let hydrated = false;
 let loadedFromShareUrl = false;
+let historyBound = false;
+let isRestoringHistory = false;
 const listeners = new Set<(s: StudioSettings) => void>();
+
+function buildStudioUrl(mode: StudioModeId, space: string): string {
+  if (typeof window === "undefined") return "/";
+  const url = new URL(window.location.href);
+  if (mode === "classic") {
+    url.searchParams.delete("mode");
+    url.searchParams.delete("space");
+    url.searchParams.delete("studyTopic");
+    url.searchParams.delete("essay");
+    return url.pathname + url.search + url.hash;
+  }
+  url.hash = "";
+  url.searchParams.set("mode", "studio");
+  if (space === "home") {
+    url.searchParams.delete("space");
+  } else {
+    url.searchParams.set("space", space);
+  }
+  if (space !== "study") url.searchParams.delete("studyTopic");
+  if (space !== "writing") url.searchParams.delete("essay");
+  return url.pathname + url.search + url.hash;
+}
+
+function handleStudioPopState(ev: PopStateEvent): void {
+  if (typeof window === "undefined") return;
+  isRestoringHistory = true;
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const st = ev.state as {
+      __shuvStudio?: boolean;
+      mode?: StudioModeId;
+      space?: string;
+    } | null;
+
+    const nextMode: StudioModeId =
+      st?.__shuvStudio && st.mode
+        ? st.mode
+        : sp.get("mode") === "studio" ||
+            Boolean(sp.get("space")) ||
+            Boolean(sp.get("scene"))
+          ? "studio"
+          : "classic";
+
+    const nextSpace =
+      (st?.__shuvStudio && st.space) || sp.get("space")?.trim() || "home";
+
+    if (nextMode !== memorySettings.mode) {
+      const nextSettings = sanitizeStudioSettings({
+        ...memorySettings,
+        mode: nextMode,
+      });
+      emit(nextSettings);
+    }
+
+    if (nextSpace !== memorySpace) {
+      memorySpace = nextSpace;
+      if (typeof document !== "undefined") {
+        document.documentElement.dataset.studioSpace = nextSpace;
+      }
+      try {
+        if (nextSpace === "home") {
+          window.localStorage.removeItem(SPACE_STORAGE_KEY);
+        } else {
+          window.localStorage.setItem(SPACE_STORAGE_KEY, nextSpace);
+        }
+      } catch {
+        /* ignore */
+      }
+      spaceListeners.forEach((cb) => cb(memorySpace));
+    }
+
+    window.dispatchEvent(new CustomEvent("shuv-studio-popstate"));
+  } finally {
+    isRestoringHistory = false;
+  }
+}
+
+function ensureHistoryListener(): void {
+  if (historyBound || typeof window === "undefined") return;
+  historyBound = true;
+  window.addEventListener("popstate", handleStudioPopState);
+}
+
+function mergeHistoryState(
+  extra: Record<string, unknown>
+): Record<string, unknown> {
+  const existing =
+    typeof window !== "undefined" &&
+    window.history.state &&
+    typeof window.history.state === "object"
+      ? (window.history.state as Record<string, unknown>)
+      : {};
+  return {
+    ...existing,
+    __NA: true,
+    ...extra,
+  };
+}
+
+function stampInitialHistoryEntry(): void {
+  if (typeof window === "undefined") return;
+  const run = () => {
+    try {
+      const nextState = mergeHistoryState({
+        __shuvStudio: true,
+        mode: memorySettings.mode,
+        space: memorySpace,
+      });
+      const nextUrl =
+        window.location.pathname === "/" && !loadedFromShareUrl
+          ? buildStudioUrl(memorySettings.mode, memorySpace)
+          : window.location.pathname + window.location.search + window.location.hash;
+      window.history.replaceState(nextState, "", nextUrl);
+    } catch {
+      /* ignore */
+    }
+  };
+  const st = window.history.state as { __NA?: boolean } | null;
+  if (st?.__NA) {
+    run();
+  } else {
+    // Wait for Next.js App Router useEffect to stamp __NA & __PRIVATE_NEXTJS_INTERNALS_TREE first
+    window.setTimeout(run, 0);
+  }
+}
+
+function syncModeHistoryIfChanged(
+  prevMode: StudioModeId,
+  nextMode: StudioModeId
+): void {
+  if (
+    typeof window === "undefined" ||
+    isRestoringHistory ||
+    nextMode === prevMode ||
+    window.location.pathname !== "/"
+  ) {
+    return;
+  }
+  try {
+    const nextUrl = buildStudioUrl(nextMode, memorySpace);
+    const currentRel =
+      window.location.pathname + window.location.search + window.location.hash;
+    const nextState = mergeHistoryState({
+      __shuvStudio: true,
+      mode: nextMode,
+      space: memorySpace,
+    });
+    if (nextUrl === currentRel) {
+      window.history.replaceState(nextState, "", nextUrl);
+    } else {
+      window.history.pushState(nextState, "", nextUrl);
+    }
+  } catch {
+    /* ignore */
+  }
+}
 
 function emit(next: StudioSettings): void {
   memorySettings = next;
@@ -483,19 +866,40 @@ function emit(next: StudioSettings): void {
   listeners.forEach((cb) => cb(next));
 }
 
+const SPACE_STORAGE_KEY = "shuv_studio_space_v1";
+
 export function hydrateStudioSettings(): { settings: StudioSettings; fromShare: boolean } {
   if (hydrated || typeof window === "undefined") {
     return { settings: memorySettings, fromShare: loadedFromShareUrl };
   }
   hydrated = true;
+  ensureHistoryListener();
+
+  const sp = new URLSearchParams(window.location.search);
+  const urlSpace = sp.get("space")?.trim();
+  let initialSpace = urlSpace || "";
+  if (!initialSpace) {
+    try {
+      initialSpace = window.localStorage.getItem(SPACE_STORAGE_KEY)?.trim() || "";
+    } catch {
+      /* ignore */
+    }
+  }
+  if (initialSpace) {
+    memorySpace = initialSpace;
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.studioSpace = initialSpace;
+    }
+  }
 
   try {
-    const param = new URLSearchParams(window.location.search).get("scene");
+    const param = sp.get("scene");
     const fromUrl = decodeStudioParam(param);
     if (fromUrl) {
       loadedFromShareUrl = true;
       memorySettings = fromUrl;
       applyStudioCssVars(fromUrl);
+      stampInitialHistoryEntry();
       return { settings: fromUrl, fromShare: true };
     }
   } catch {
@@ -506,15 +910,24 @@ export function hydrateStudioSettings(): { settings: StudioSettings; fromShare: 
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved) {
       const parsed = sanitizeStudioSettings(JSON.parse(saved));
-      memorySettings = parsed;
-      applyStudioCssVars(parsed);
-      return { settings: parsed, fromShare: false };
+      const next =
+        urlSpace || sp.get("mode") === "studio"
+          ? { ...parsed, mode: "studio" as const }
+          : parsed;
+      memorySettings = next;
+      applyStudioCssVars(next);
+      stampInitialHistoryEntry();
+      return { settings: next, fromShare: false };
     }
   } catch {
     /* ignore */
   }
 
+  if (urlSpace || sp.get("mode") === "studio") {
+    memorySettings = { ...memorySettings, mode: "studio" };
+  }
   applyStudioCssVars(memorySettings);
+  stampInitialHistoryEntry();
   return { settings: memorySettings, fromShare: false };
 }
 
@@ -527,13 +940,20 @@ export function isLoadedFromShare(): boolean {
 }
 
 export function updateStudioSettings(patch: Partial<StudioSettings>): StudioSettings {
+  ensureHistoryListener();
+  const prevMode = memorySettings.mode;
   loadedFromShareUrl = false;
   const next = sanitizeStudioSettings({ ...memorySettings, ...patch });
   emit(next);
+  if (patch.mode !== undefined) {
+    syncModeHistoryIfChanged(prevMode, next.mode);
+  }
   return next;
 }
 
 export function applyStudioPreset(preset: StudioPreset): StudioSettings {
+  ensureHistoryListener();
+  const prevMode = memorySettings.mode;
   loadedFromShareUrl = false;
   const next = sanitizeStudioSettings({
     ...DEFAULT_STUDIO_SETTINGS,
@@ -541,6 +961,7 @@ export function applyStudioPreset(preset: StudioPreset): StudioSettings {
     mode: "studio",
   });
   emit(next);
+  syncModeHistoryIfChanged(prevMode, next.mode);
   return next;
 }
 
@@ -576,16 +997,89 @@ export function getStudioSpace(): string {
   return memorySpace;
 }
 
-export function setStudioSpace(spaceId: string): void {
+export function setStudioSpace(
+  spaceId: string,
+  options?: { replace?: boolean; skipHistory?: boolean }
+): void {
+  ensureHistoryListener();
   const clean = spaceId.trim() || "home";
+  const changed = clean !== memorySpace;
   if (typeof document !== "undefined") {
     document.documentElement.dataset.studioSpace = clean;
   }
-  if (clean === memorySpace) return;
+  if (typeof window !== "undefined") {
+    try {
+      if (clean === "home") {
+        window.localStorage.removeItem(SPACE_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(SPACE_STORAGE_KEY, clean);
+      }
+      if (!isRestoringHistory && !options?.skipHistory) {
+        const nextUrl = buildStudioUrl(memorySettings.mode, clean);
+        const currentRel =
+          window.location.pathname + window.location.search + window.location.hash;
+        const nextState = mergeHistoryState({
+          __shuvStudio: true,
+          mode: memorySettings.mode,
+          space: clean,
+        });
+        if (options?.replace || !changed) {
+          if (nextUrl !== currentRel) {
+            window.history.replaceState(nextState, "", nextUrl);
+          }
+        } else {
+          window.history.pushState(nextState, "", nextUrl);
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  if (!changed) return;
   memorySpace = clean;
   spaceListeners.forEach((cb) => cb(memorySpace));
-  if (typeof window !== "undefined") {
+  if (typeof window !== "undefined" && !isRestoringHistory) {
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
+
+export function pushStudioQueryParam(
+  key: "studyTopic" | "essay",
+  value: string | null,
+  options?: { replace?: boolean }
+): void {
+  if (typeof window === "undefined" || isRestoringHistory) return;
+  ensureHistoryListener();
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set("mode", memorySettings.mode);
+    if (memorySpace !== "home") {
+      url.searchParams.set("space", memorySpace);
+    } else {
+      url.searchParams.delete("space");
+    }
+    if (value) {
+      url.searchParams.set(key, value);
+    } else {
+      url.searchParams.delete(key);
+    }
+    const nextRel = url.pathname + url.search + url.hash;
+    const currentRel =
+      window.location.pathname + window.location.search + window.location.hash;
+    if (nextRel === currentRel) return;
+    const nextState = mergeHistoryState({
+      __shuvStudio: true,
+      mode: memorySettings.mode,
+      space: memorySpace,
+      [key]: value ?? undefined,
+    });
+    if (options?.replace) {
+      window.history.replaceState(nextState, "", nextRel);
+    } else {
+      window.history.pushState(nextState, "", nextRel);
+    }
+  } catch {
+    /* ignore */
   }
 }
 

@@ -106,22 +106,6 @@ function bakePowder(coreRgb: string, haloRgb: string): HTMLCanvasElement {
   return c;
 }
 
-function bakeBokeh(innerRgb: string, rimRgb: string): HTMLCanvasElement {
-  const size = 96;
-  const [c, ctx] = makeCanvas(size);
-  if (!ctx) return c;
-  const r = size * 0.5;
-  const g = ctx.createRadialGradient(r, r, 0, r, r, r);
-  g.addColorStop(0, `rgba(${innerRgb}, 0.48)`);
-  g.addColorStop(0.38, `rgba(${innerRgb}, 0.30)`);
-  g.addColorStop(0.68, `rgba(${rimRgb}, 0.26)`);
-  g.addColorStop(0.84, `rgba(${rimRgb}, 0.08)`);
-  g.addColorStop(1, `rgba(${rimRgb}, 0)`);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-  return c;
-}
-
 function bakeCrystal(
   strokeRgb: string,
   coreRgb: string,
@@ -305,14 +289,12 @@ function buildTilesForSeason(season: ActiveSeason, isLight: boolean): ThemeTiles
           star: bakeCrystal("72, 112, 160", "255, 255, 255", "118, 162, 212", "star"),
           hex: bakeCrystal("84, 126, 174", "255, 255, 255", "132, 172, 218", "hex"),
           spark: bakeCrystal("92, 138, 190", "245, 250, 255", "138, 180, 226", "spark"),
-          bokeh: bakeBokeh("128, 168, 214", "88, 130, 182"),
         }
       : {
           powder: bakePowder("252, 253, 255", "190, 224, 252"),
           star: bakeCrystal("244, 249, 255", "255, 255, 255", "196, 228, 255", "star"),
           hex: bakeCrystal("224, 240, 255", "252, 254, 255", "184, 222, 252", "hex"),
           spark: bakeCrystal("255, 255, 255", "255, 255, 255", "210, 235, 255", "spark"),
-          bokeh: bakeBokeh("244, 249, 255", "200, 228, 255"),
         };
 
     return {
@@ -344,9 +326,6 @@ function buildTilesForSeason(season: ActiveSeason, isLight: boolean): ThemeTiles
         }
       }),
       p3: buildPlaneUrl(640, 421, scale, (ctx, tilePx, sc, rand) => {
-        for (let i = 0; i < 14; i++) {
-          stampSeamless(ctx, tilePx, s.bokeh, rand() * tilePx, rand() * tilePx, (22 + rand() * 20) * sc, 0, 0.06 + rand() * 0.05);
-        }
         for (let i = 0; i < 10; i++) {
           const sprite = rand() > 0.4 ? s.star : s.hex;
           stampSeamless(ctx, tilePx, sprite, rand() * tilePx, rand() * tilePx, (11 + rand() * 6) * sc, rand() * Math.PI * 2, 0.42 + rand() * 0.24);
@@ -365,9 +344,6 @@ function buildTilesForSeason(season: ActiveSeason, isLight: boolean): ThemeTiles
     const pollen = isLight
       ? bakePowder("214, 168, 92", "234, 198, 132")
       : bakePowder("255, 238, 196", "248, 208, 142");
-    const bokeh = isLight
-      ? bakeBokeh("236, 180, 198", "210, 138, 166")
-      : bakeBokeh("252, 222, 232", "238, 176, 198");
 
     return {
       p0: buildPlaneUrl(480, 511, scale, (ctx, tilePx, sc, rand) => {
@@ -389,9 +365,6 @@ function buildTilesForSeason(season: ActiveSeason, isLight: boolean): ThemeTiles
         }
       }),
       p3: buildPlaneUrl(640, 823, scale, (ctx, tilePx, sc, rand) => {
-        for (let i = 0; i < 10; i++) {
-          stampSeamless(ctx, tilePx, bokeh, rand() * tilePx, rand() * tilePx, (26 + rand() * 22) * sc, 0, 0.06 + rand() * 0.045);
-        }
         for (let i = 0; i < 8; i++) {
           stampSeamless(ctx, tilePx, petalA, rand() * tilePx, rand() * tilePx, (15 + rand() * 8) * sc, rand() * Math.PI * 2, 0.36 + rand() * 0.22);
         }
@@ -401,9 +374,6 @@ function buildTilesForSeason(season: ActiveSeason, isLight: boolean): ThemeTiles
 
   if (season === "monsoon") {
     const thread = isLight ? bakeRainThread("74, 112, 152") : bakeRainThread("198, 228, 248");
-    const mist = isLight
-      ? bakeBokeh("136, 168, 200", "96, 132, 170")
-      : bakeBokeh("172, 214, 240", "126, 182, 216");
     const drop = isLight
       ? bakePowder("76, 116, 158", "124, 160, 198")
       : bakePowder("214, 238, 255", "146, 204, 236");
@@ -425,9 +395,6 @@ function buildTilesForSeason(season: ActiveSeason, isLight: boolean): ThemeTiles
         }
       }),
       p3: buildPlaneUrl(640, 1219, scale, (ctx, tilePx, sc, rand) => {
-        for (let i = 0; i < 8; i++) {
-          stampSeamless(ctx, tilePx, mist, rand() * tilePx, rand() * tilePx, (42 + rand() * 28) * sc, 0, 0.04 + rand() * 0.03);
-        }
         for (let i = 0; i < 16; i++) {
           stampSeamless(ctx, tilePx, thread, rand() * tilePx, rand() * tilePx, (42 + rand() * 22) * sc, 0, 0.2 + rand() * 0.16);
         }
@@ -445,9 +412,6 @@ function buildTilesForSeason(season: ActiveSeason, isLight: boolean): ThemeTiles
   const spark = isLight
     ? bakeCrystal("176, 118, 42", "255, 240, 206", "214, 158, 72", "spark")
     : bakeCrystal("255, 228, 158", "255, 250, 228", "246, 182, 72", "spark");
-  const bokeh = isLight
-    ? bakeBokeh("218, 164, 86", "184, 124, 46")
-    : bakeBokeh("255, 206, 112", "238, 148, 54");
 
   return {
     p0: buildPlaneUrl(480, 1301, scale, (ctx, tilePx, sc, rand) => {
@@ -468,9 +432,6 @@ function buildTilesForSeason(season: ActiveSeason, isLight: boolean): ThemeTiles
       }
     }),
     p3: buildPlaneUrl(640, 1613, scale, (ctx, tilePx, sc, rand) => {
-      for (let i = 0; i < 12; i++) {
-        stampSeamless(ctx, tilePx, bokeh, rand() * tilePx, rand() * tilePx, (24 + rand() * 20) * sc, 0, 0.055 + rand() * 0.045);
-      }
       for (let i = 0; i < 8; i++) {
         stampSeamless(ctx, tilePx, spark, rand() * tilePx, rand() * tilePx, (11 + rand() * 6) * sc, rand() * Math.PI, 0.42 + rand() * 0.24);
       }

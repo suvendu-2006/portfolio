@@ -7,6 +7,12 @@ import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { musicConfig } from "@/data/music";
 import type { MusicPayload, MusicTrack } from "@/app/api/music/route";
 import { SpotifyLogo } from "@/components/spotify-now";
+import {
+  SpotifyAdminPanel,
+  SpotifyPremiumDock,
+  useSpotifyPremiumPlayer,
+  type SpotifyPremiumStatus,
+} from "@/components/spotify-premium-dock";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HairLine } from "@/components/hairline";
 import { getStudioSettings, hydrateStudioSettings, subscribeStudio, type StudioModeId } from "@/lib/scene-studio";
@@ -96,7 +102,9 @@ function SpotifyDock({
           exit={{ opacity: 0, y: 18, scale: 0.97 }}
           transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
           aria-label="Spotify player"
-          className={`fixed inset-x-3 ${mobileBottomClass} z-[90] overflow-hidden rounded-2xl border border-white/15 bg-[#0b0d12]/95 shadow-[0_28px_70px_-16px_rgba(0,0,0,0.85)] backdrop-blur-xl sm:inset-x-auto sm:right-5 sm:w-[390px]`}
+          className={`fixed inset-x-3 ${mobileBottomClass} z-[90] overflow-hidden rounded-2xl border border-white/15 bg-[#0b0d12]/95 shadow-[0_28px_70px_-16px_rgba(0,0,0,0.85)] backdrop-blur-xl sm:inset-x-auto sm:right-5 sm:w-[390px] ${
+            studioMode === "studio" ? "studio-music-font" : ""
+          }`}
         >
           <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 text-xs">
             <a
@@ -146,9 +154,11 @@ function SpotifyDock({
 function SongBoardModal({
   open,
   onClose,
+  studioMode,
 }: {
   open: boolean;
   onClose: () => void;
+  studioMode: StudioModeId;
 }) {
   const reduced = useReducedMotion();
   const [mounted, setMounted] = useState(false);
@@ -291,7 +301,9 @@ function SongBoardModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduced ? undefined : { opacity: 0, y: 14, scale: 0.98 }}
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className="editorial-surface relative my-auto w-full max-w-2xl overflow-hidden rounded-[24px] bg-bg p-6 sm:p-8"
+            className={`editorial-surface relative my-auto w-full max-w-2xl overflow-hidden rounded-[24px] bg-bg p-6 sm:p-8 ${
+              studioMode === "studio" ? "studio-music-font" : ""
+            }`}
           >
             <div className="flex items-start justify-between gap-4 border-b border-line pb-5">
               <div>
@@ -428,6 +440,35 @@ export function MusicPage() {
   } | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [premiumStatus, setPremiumStatus] = useState<SpotifyPremiumStatus>({
+    authenticated: false,
+    configured: false,
+    oauthConfigured: false,
+    connected: false,
+  });
+
+  const refreshPremiumStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/spotify/player", { cache: "no-store" });
+      if (!res.ok) return;
+      const st = (await res.json()) as Partial<SpotifyPremiumStatus> & { ok?: boolean };
+      if (st.ok) {
+        setPremiumStatus({
+          authenticated: Boolean(st.authenticated),
+          configured: Boolean(st.configured),
+          oauthConfigured: Boolean(st.oauthConfigured),
+          connected: Boolean(st.connected),
+          displayName: st.displayName,
+          product: st.product,
+        });
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const premiumPlayer = useSpotifyPremiumPlayer(premiumStatus);
 
   const load = useCallback(async () => {
     try {
@@ -443,11 +484,29 @@ export function MusicPage() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+    void refreshPremiumStatus();
+  }, [load, refreshPremiumStatus]);
 
-  const playTrack = (track: Pick<MusicTrack, "id" | "title" | "url">) => {
+  const playTrack = (
+    track: Pick<MusicTrack, "id" | "title" | "url"> &
+      Partial<Pick<MusicTrack, "artist" | "art" | "artLarge" | "durationMs">>,
+  ) => {
     if (!track.id || track.id.includes("-")) {
       window.open(track.url || "https://open.spotify.com", "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (premiumStatus.authenticated && premiumStatus.connected) {
+      setEmbed(null);
+      void premiumPlayer.playUri({
+        uri: `spotify:track:${track.id}`,
+        fallbackMeta: {
+          id: track.id,
+          title: track.title,
+          artist: track.artist || "",
+          art: track.artLarge || track.art || "",
+          durationMs: track.durationMs || 0,
+        },
+      });
       return;
     }
     setEmbed({
@@ -465,6 +524,17 @@ export function MusicPage() {
     setStudioMode(settings.mode);
     return subscribeStudio((s) => setStudioMode(s.mode));
   }, []);
+
+  useEffect(() => {
+    if (studioMode !== "studio") {
+      delete document.documentElement.dataset.studioPage;
+      return;
+    }
+    document.documentElement.dataset.studioPage = "music";
+    return () => {
+      delete document.documentElement.dataset.studioPage;
+    };
+  }, [studioMode]);
 
   const heroTrack = data?.nowPlaying ?? null;
   const recentTracks = data?.recentTracks ?? [];
@@ -484,35 +554,80 @@ export function MusicPage() {
           : "relative z-10 min-h-screen overflow-x-clip bg-bg text-ink"
       }
     >
-      {/* Clean Sticky Glass Header aligned with Portfolio Aesthetic */}
+      {/* Clean Sticky Glass Header aligned with Portfolio / Mode 2 Studio Aesthetic */}
       <header className="sticky top-0 z-40 border-b border-line/60 bg-bg/55 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-content items-center justify-between gap-2 px-4 sm:gap-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             <Link
-              href="/"
-              className="lg-glass-pill lg-glass-pill-live inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-line/70 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent/55 sm:gap-2 sm:px-3.5"
+              href={studioMode === "studio" ? "/?mode=studio" : "/"}
+              className={
+                studioMode === "studio"
+                  ? "inline-flex items-center gap-1.5 rounded-lg border border-current/20 bg-current/[0.05] px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink transition-colors hover:bg-current/[0.1]"
+                  : "lg-glass-pill lg-glass-pill-live inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-line/70 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent/55 sm:gap-2 sm:px-3.5"
+              }
             >
               <span aria-hidden="true">←</span>
-              <span>Portfolio</span>
+              <span>{studioMode === "studio" ? "Back to Journal" : "Portfolio"}</span>
             </Link>
-            <div className="hidden items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.22em] text-muted sm:flex">
+            <div className="hidden items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.2em] text-muted sm:flex">
               <SpotifyLogo className="size-3.5" />
-              <span>Music</span>
+              <span>{studioMode === "studio" ? "Home / Music" : "Music"}</span>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             <button
               type="button"
+              onClick={() => setAdminOpen((v) => !v)}
+              aria-expanded={adminOpen}
+              className={
+                studioMode === "studio"
+                  ? `inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors ${
+                      premiumStatus.authenticated && premiumStatus.connected
+                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600"
+                        : "border-current/15 opacity-70 hover:opacity-100"
+                    }`
+                  : `lg-glass-pill inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] transition-colors ${
+                      premiumStatus.authenticated && premiumStatus.connected
+                        ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-400"
+                        : "border-line/70 text-soft hover:text-ink"
+                    }`
+              }
+            >
+              <span
+                className={`size-1.5 rounded-full ${
+                  premiumStatus.authenticated && premiumStatus.connected
+                    ? "bg-[#1DB954]"
+                    : "bg-current opacity-50"
+                }`}
+              />
+              <span>{premiumStatus.connected ? "Premium" : "Player"}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setBoardOpen(true)}
-              className="lg-glass-pill inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/45 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent backdrop-blur-md transition-colors hover:bg-accent hover:text-bg sm:px-4"
+              className={
+                studioMode === "studio"
+                  ? "inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-current/20 bg-current/[0.05] px-3.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink transition-colors hover:bg-current/[0.12]"
+                  : "lg-glass-pill inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/45 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent backdrop-blur-md transition-colors hover:bg-accent hover:text-bg sm:px-4"
+              }
             >
               <span>Suggest a song</span>
             </button>
-            <ThemeToggle />
+            {studioMode !== "studio" && <ThemeToggle />}
           </div>
         </div>
       </header>
+
+      {adminOpen && (
+        <SpotifyAdminPanel
+          status={premiumStatus}
+          sdkReady={premiumPlayer.sdkReady}
+          onClose={() => setAdminOpen(false)}
+          onRefreshStatus={refreshPremiumStatus}
+        />
+      )}
 
       <main className="mood-studio relative z-10 overflow-x-clip">
         {/* HERO — Now Spinning / Playlist Showcase */}
@@ -555,19 +670,33 @@ export function MusicPage() {
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-xs font-semibold text-bg transition-all hover:scale-[1.02] hover:bg-accent active:scale-[0.98] sm:min-h-[46px] sm:gap-2.5 sm:px-6 sm:text-sm"
                   >
                     <span aria-hidden="true">▶</span>
-                    <span>{embed?.id === heroTrack.id ? "Playing in dock" : "Play in dock"}</span>
+                    <span>
+                      {(premiumPlayer.currentTrack?.id || embed?.id) === heroTrack.id
+                        ? "Playing now"
+                        : premiumStatus.connected
+                          ? "Play full track"
+                          : "Play in dock"}
+                    </span>
                   </button>
                 ) : musicConfig.playlistId ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      setEmbed({
-                        type: "playlist",
-                        id: musicConfig.playlistId as string,
-                        title: musicConfig.playlistLabel,
-                        url: `https://open.spotify.com/playlist/${musicConfig.playlistId}`,
-                      })
-                    }
+                    onClick={() => {
+                      if (premiumStatus.authenticated && premiumStatus.connected) {
+                        setEmbed(null);
+                        void premiumPlayer.playUri({
+                          contextUri: `spotify:playlist:${musicConfig.playlistId}`,
+                          fallbackMeta: { title: musicConfig.playlistLabel, artist: "Spotify Playlist" },
+                        });
+                      } else {
+                        setEmbed({
+                          type: "playlist",
+                          id: musicConfig.playlistId as string,
+                          title: musicConfig.playlistLabel,
+                          url: `https://open.spotify.com/playlist/${musicConfig.playlistId}`,
+                        });
+                      }
+                    }}
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-xs font-semibold text-bg transition-all hover:scale-[1.02] hover:bg-accent active:scale-[0.98] sm:min-h-[46px] sm:gap-2.5 sm:px-6 sm:text-sm"
                   >
                     <span aria-hidden="true">▶</span>
@@ -716,7 +845,8 @@ export function MusicPage() {
               ) : (
                 <ol className="divide-y divide-line">
                   {recentTracks.map((track, i) => {
-                    const isActive = embed?.id === track.id;
+                    const isActive =
+                      (premiumPlayer.currentTrack?.id || embed?.id) === track.id;
                     return (
                       <li key={track.id}>
                         <button
@@ -1041,10 +1171,10 @@ export function MusicPage() {
                   <span aria-hidden="true">→</span>
                 </button>
                 <Link
-                  href="/"
+                  href={studioMode === "studio" ? "/?mode=studio" : "/"}
                   className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-line bg-panel/60 px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-accent/55 hover:text-accent"
                 >
-                  <span>← Back to portfolio</span>
+                  <span>{studioMode === "studio" ? "← Back to Journal" : "← Back to portfolio"}</span>
                 </Link>
               </div>
             </div>
@@ -1052,12 +1182,31 @@ export function MusicPage() {
         </section>
       </main>
 
-      <footer className={`relative z-10 border-t border-line py-8 text-center font-mono text-[10.5px] uppercase tracking-[0.2em] text-muted ${studioMode === "studio" ? "pb-24 md:pb-8" : ""}`}>
+      <footer className={`relative z-10 border-t border-line py-8 text-center font-mono text-[10.5px] uppercase tracking-[0.2em] text-muted ${studioMode === "studio" ? "pb-[max(6rem,calc(env(safe-area-inset-bottom)+5rem))] md:pb-8" : "pb-[max(2rem,env(safe-area-inset-bottom))]"}`}>
         Powered live by Spotify · Tracks belong to their creators
       </footer>
 
+      <SpotifyPremiumDock
+        studioMode={studioMode}
+        track={premiumPlayer.currentTrack}
+        paused={premiumPlayer.paused}
+        positionMs={premiumPlayer.positionMs}
+        durationMs={premiumPlayer.durationMs}
+        volume={premiumPlayer.volume}
+        devices={premiumPlayer.devices}
+        selectedDeviceId={premiumPlayer.selectedDeviceId}
+        browserDeviceId={premiumPlayer.browserDeviceId}
+        error={premiumPlayer.playerError}
+        onTogglePlay={() => void premiumPlayer.togglePlay()}
+        onNext={() => void premiumPlayer.skipNext()}
+        onPrev={() => void premiumPlayer.skipPrev()}
+        onSeek={(ms) => void premiumPlayer.seekTo(ms)}
+        onVolume={(v) => void premiumPlayer.changeVolume(v)}
+        onSelectDevice={(id) => void premiumPlayer.switchDevice(id)}
+        onClose={() => premiumPlayer.clearTrack()}
+      />
       <SpotifyDock embed={embed} onClose={() => setEmbed(null)} studioMode={studioMode} />
-      <SongBoardModal open={boardOpen} onClose={() => setBoardOpen(false)} />
+      <SongBoardModal open={boardOpen} onClose={() => setBoardOpen(false)} studioMode={studioMode} />
     </div>
   );
 }

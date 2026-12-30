@@ -75,7 +75,7 @@ export function Contact() {
               <MaskReveal delay={0.08}>
                 <InkFill>
                   Let&rsquo;s build{" "}
-                  <span className="relative inline-block font-serif font-medium italic text-accent">
+                  <span className="relative inline-block text-accent">
                     something
                     <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.55} />
                   </span>

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" shape-rendering="geometricPrecision">
+  <defs>
+    <linearGradient id="bc" x1="12" y1="5" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff773b"/>
+      <stop offset="48%" stop-color="#e34d1d"/>
+      <stop offset="100%" stop-color="#a82c0d"/>
+    </linearGradient>
+    <linearGradient id="bs" x1="8" y1="5" x2="17" y2="5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8c200b"/>
+      <stop offset="55%" stop-color="#cf3e17"/>
+      <stop offset="100%" stop-color="#9e290d"/>
+    </linearGradient>
+  </defs>
+  <!-- Bottom back cover lip -->
+  <path d="M9 38.5 V41.5 C9 43.2 10.6 44.2 13 44.2 H39 V39 Z" fill="#8f210b" stroke="#571206" stroke-width="1"/>
+  <!-- Bright ivory page block -->
+  <path d="M12.2 37 H38 V42.2 H13.5 C11.8 42.2 10.8 41 10.8 39.6 C10.8 38.1 11.4 37 12.2 37 Z" fill="#fdf6e7" stroke="#9d8762" stroke-width="0.9"/>
+  <line x1="13" y1="39.6" x2="37.2" y2="39.6" stroke="#c7b28c" stroke-width="0.9"/>
+  <!-- Main vermilion hardcover -->
+  <path d="M8.8 8.6 C8.8 6.2 10.8 4.8 13.5 4.8 H39 C39.8 4.8 40.4 5.4 40.4 6.2 V36.6 C40.4 37.4 39.8 38 39 38 H13 C10.5 38 8.8 39.3 8.8 41.2 Z" fill="url(#bc)" stroke="#691807" stroke-width="1.1"/>
+  <!-- Spine & raised gold bands -->
+  <path d="M8.8 8.6 C8.8 6.2 10.8 4.8 13.5 4.8 H15.8 V38 H13 C10.5 38 8.8 39.3 8.8 41.2 Z" fill="url(#bs)"/>
+  <line x1="9.2" y1="12.5" x2="15.6" y2="12.5" stroke="#fae09e" stroke-width="1.6"/>
+  <line x1="9.2" y1="30" x2="15.6" y2="30" stroke="#fae09e" stroke-width="1.6"/>
+  <!-- Crisp gold stamped border -->
+  <rect x="19.5" y="10" width="16.5" height="22.5" rx="1" fill="none" stroke="#fce2a2" stroke-width="1.2" opacity="0.88"/>
+  <line x1="23" y1="17" x2="32.5" y2="17" stroke="#fff0c4" stroke-width="2" stroke-linecap="round"/>
+  <line x1="24.5" y1="22" x2="31" y2="22" stroke="#fff0c4" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
+  <!-- Hanging crimson silk bookmark ribbon -->
+  <path d="M26 38 V46.2 L29 44 L32 46.2 V38 Z" fill="#9c101e" stroke="#4d060c" stroke-width="0.9" stroke-linejoin="round"/>
+</svg>

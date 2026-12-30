@@ -43,10 +43,7 @@ export const PERSONAL_HEADINGS: ReadonlyArray<PersonalHeading> = [
   { id: "minds-i-like-to-follow", label: "Minds I like to follow" },
   { id: "best-compliment-you-can-give-someone", label: "Best compliment you can give someone" },
   { id: "friends", label: "Some of my wonderful friends" },
-  { id: "website-philosophy", label: "Philosophy around personal websites" },
-  { id: "design-signs", label: "Early signs you might love craft & design" },
   { id: "transferable-skills", label: "Highly transferable skills & intuition" },
-  { id: "no-bad-design", label: "Notes on good design & taste" },
   { id: "furniture", label: "Objects & spaces I love" },
   { id: "words-concepts", label: "Words & concepts I like" },
   { id: "presence-on-the-internet", label: "Presence on the internet" },
@@ -4431,10 +4428,7 @@ const SCAFFOLD_HEADINGS_BY_LANG: Record<
   Record<
     | "minds"
     | "friends"
-    | "websitePhilosophy"
-    | "designSigns"
     | "transferableSkills"
-    | "noBadDesign"
     | "furniture"
     | "wordsConcepts"
     | "presence",
@@ -4444,10 +4438,7 @@ const SCAFFOLD_HEADINGS_BY_LANG: Record<
   en: {
     minds: "Minds I like to follow",
     friends: "Some of my wonderful friends",
-    websitePhilosophy: "Philosophy around personal websites",
-    designSigns: "Early signs you might love craft & design",
     transferableSkills: "Highly transferable skills & intuition",
-    noBadDesign: "Notes on good design & taste",
     furniture: "Objects & spaces I love",
     wordsConcepts: "Words & concepts I like",
     presence: "Presence on the internet",
@@ -4455,10 +4446,7 @@ const SCAFFOLD_HEADINGS_BY_LANG: Record<
   es: {
     minds: "Mentes que me gusta seguir",
     friends: "Algunos de mis maravillosos amigos",
-    websitePhilosophy: "Filosofía sobre sitios web personales",
-    designSigns: "Primeras señales de amor por el diseño",
     transferableSkills: "Habilidades transferibles e intuición",
-    noBadDesign: "Notas sobre buen diseño y gusto",
     furniture: "Objetos y espacios que amo",
     wordsConcepts: "Palabras y conceptos que me gustan",
     presence: "Presencia en internet",
@@ -4466,10 +4454,7 @@ const SCAFFOLD_HEADINGS_BY_LANG: Record<
   fr: {
     minds: "Esprits que j\u2019aime suivre",
     friends: "Quelques-uns de mes merveilleux amis",
-    websitePhilosophy: "Philosophie autour des sites personnels",
-    designSigns: "Signes précoces d\u2019intérêt pour le design",
     transferableSkills: "Compétences transférables & intuition",
-    noBadDesign: "Notes sur le bon design et le goût",
     furniture: "Objets et espaces que j\u2019aime",
     wordsConcepts: "Mots et concepts que j\u2019aime",
     presence: "Présence sur internet",
@@ -4477,10 +4462,7 @@ const SCAFFOLD_HEADINGS_BY_LANG: Record<
   it: {
     minds: "Menti che amo seguire",
     friends: "Alcuni dei miei meravigliosi amici",
-    websitePhilosophy: "Filosofia sui siti web personali",
-    designSigns: "Primi segnali di amore per il design",
     transferableSkills: "Competenze trasferibili e intuizione",
-    noBadDesign: "Note sul buon design e sul gusto",
     furniture: "Oggetti e spazi che amo",
     wordsConcepts: "Parole e concetti che amo",
     presence: "Presenza su internet",
@@ -4488,10 +4470,7 @@ const SCAFFOLD_HEADINGS_BY_LANG: Record<
   ja: {
     minds: "追いかけるのが好きな知性",
     friends: "素晴らしい友人たち",
-    websitePhilosophy: "個人サイトについての哲学",
-    designSigns: "ものづくり・デザイン好きの初期サイン",
     transferableSkills: "応用力の高いスキルと直感",
-    noBadDesign: "良いデザインと美意識についてのメモ",
     furniture: "お気に入りのモノと空間",
     wordsConcepts: "好きな言葉とコンセプト",
     presence: "インターネット上の拠点",
@@ -4521,61 +4500,12 @@ function withScaffoldSections(
     {
       headingId: "friends",
       heading: t.friends,
-      editedAt: "2026-12-29",
-      paragraphs: [
-        [
-          {
-            type: "text",
-            value:
-              "2-column directory scaffold with personal site, X, and LinkedIn slots. Send names & links whenever you\u2019re ready to populate.",
-          },
-        ],
-      ],
-      friends: [
-        { name: "Friend slot 01", site: "#friends", x: "#friends", linkedin: "#friends", isPlaceholder: true },
-        { name: "Friend slot 02", site: "#friends", linkedin: "#friends", isPlaceholder: true },
-        { name: "Friend slot 03", x: "#friends", linkedin: "#friends", isPlaceholder: true },
-        { name: "Friend slot 04", site: "#friends", isPlaceholder: true },
-      ],
-    },
-    {
-      headingId: "website-philosophy",
-      heading: t.websitePhilosophy,
-      paragraphs: [],
-      postCard: {
-        author: "Saved Quote Placeholder",
-        handle: "@handle",
-        initial: "✦",
-        text: "Frosted post card scaffold ready for a saved quote or tweet about why personal websites still matter.",
-      },
-    },
-    {
-      headingId: "design-signs",
-      heading: t.designSigns,
-      paragraphs: [
-        [{ type: "text", value: "Brain dump & visual artifact coming soon." }],
-      ],
-      zoomFigure: {
-        label: "Zoomable photo / artifact figure slot",
-        caption: "Click-to-zoom image figure layout ready for childhood artifacts, sketches, or screenshots.",
-      },
+      paragraphs: [[{ type: "text", value: "Coming soon." }]],
     },
     {
       headingId: "transferable-skills",
       heading: t.transferableSkills,
       paragraphs: [[{ type: "text", value: "Coming soon." }]],
-    },
-    {
-      headingId: "no-bad-design",
-      heading: t.noBadDesign,
-      paragraphs: [],
-      postCard: {
-        author: "Shuv",
-        handle: "@subh792465",
-        initial: "S",
-        text: "Design thought card scaffold — send a note, screenshot, or post you want highlighted here.",
-        href: "https://x.com/subh792465",
-      },
     },
     {
       headingId: "furniture",

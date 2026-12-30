@@ -17,6 +17,14 @@ const config: Config = {
         muted: "rgb(var(--muted) / <alpha-value>)",
         line: "rgb(var(--line) / <alpha-value>)",
         accent: "rgb(var(--accent) / <alpha-value>)",
+        // Enable Tailwind v3 opacity modifiers on currentColor (e.g. border-current/15, bg-current/[0.04])
+        current: (({ opacityValue }: { opacityValue?: string }) => {
+          if (opacityValue === undefined) return "currentColor";
+          const pct = Math.round(Number(opacityValue) * 1000) / 10;
+          return Number.isFinite(pct)
+            ? `color-mix(in srgb, currentColor ${pct}%, transparent)`
+            : "currentColor";
+        }) as unknown as string,
       },
       fontFamily: {
         display: ["var(--font-display)", "system-ui", "sans-serif"],

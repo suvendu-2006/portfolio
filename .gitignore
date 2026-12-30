@@ -1,5 +1,6 @@
 node_modules
 .next
+.next-qa
 out
 .env
 .env*
@@ -7,3 +8,5 @@ out
 .DS_Store
 *.tsbuildinfo
 .vercel
+data/public-thinking-custom.json
+public/images/public-thinking/uploads

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { githubUser, email } from "@/data/content";
 import { previewSeason, resetSeason, toggleSeason } from "@/lib/season";
 
@@ -97,6 +98,7 @@ function GithubMark() {
  * from one overlay. The premium front door to the whole experience.
  */
 export function CommandPalette() {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
@@ -128,7 +130,7 @@ export function CommandPalette() {
           hint: "now playing & song board",
           icon: <ArrowIcon />,
           run: () => {
-            window.location.href = "/music";
+            router.push("/music");
             setOpen(false);
           },
         },

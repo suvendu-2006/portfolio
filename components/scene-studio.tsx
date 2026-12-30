@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
@@ -26,6 +26,7 @@ import {
 } from "@/lib/scene-studio";
 import { STUDIO_SCENES } from "@/lib/studio-scenes";
 import { StudioColorPicker } from "@/components/studio-color-picker";
+import { StudioSocialRail } from "@/components/studio-social-rail";
 import { RulerLiquidGlass } from "@/components/ruler-liquid-glass";
 import {
   addCustomPhotoFiles,
@@ -61,84 +62,191 @@ const SEASON_OPTIONS: ReadonlyArray<{ id: "auto" | SeasonId; label: string }> = 
 
 const TOTAL_RULER_TICKS = PERSONAL_HEADINGS.length;
 
+const RAIL_ICON_SRC: Record<string, string> = {
+  study: "/images/rail-icons/study.svg",
+  writing: "/images/rail-icons/writing.svg",
+  "public-thinking": "/images/rail-icons/public-thinking.svg",
+  art: "/images/rail-icons/art.svg",
+  playground: "/images/rail-icons/playground.png",
+  explorations: "/images/rail-icons/explorations.svg",
+  tools: "/images/rail-icons/tools.svg",
+  podcasts: "/images/rail-icons/podcasts.svg",
+  "pg-essays": "/images/rail-icons/pg-essays.svg",
+  music: "/images/rail-icons/music.svg",
+};
+
 function RailHubIcon({ id }: { id: string }) {
-  switch (id) {
-    case "home":
-      return (
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <path d="M4 10.5L12 4l8 6.5V20a1 1 0 01-1 1h-4.5v-5.5a2.5 2.5 0 00-5 0V21H5a1 1 0 01-1-1v-9.5z" strokeLinejoin="round" />
-        </svg>
-      );
-    case "study":
-      return (
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M15.8 8.2l-2.3 5.3-5.3 2.3 2.3-5.3 5.3-2.3z" strokeLinejoin="round" />
-        </svg>
-      );
-    case "writing":
-      return (
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <path d="M20 4c-5.5.4-9.8 3-12.6 7.4L5 19l7.6-2.4C17 13.8 19.6 9.5 20 4z" strokeLinejoin="round" />
-          <path d="M5 19l6.5-6.5" strokeLinecap="round" />
-        </svg>
-      );
-    case "public-thinking":
-      return (
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <path d="M7 16.5H6a3.5 3.5 0 01-.4-7A5 5 0 0115.2 8a4 4 0 013.8 4 3.5 3.5 0 01-3 3.5H9l-3 2.5 1-1.5z" strokeLinejoin="round" />
-        </svg>
-      );
-    case "art":
-      return (
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <rect x="4" y="4" width="16" height="16" rx="2" />
-          <circle cx="9" cy="9.5" r="1.4" />
-          <path d="M20 15.5l-4.5-4.5L7 19" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    case "playground":
-      return (
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <path d="M12 6v12M12 9C9 4.5 4 5.5 4 9.5c0 2.5 2.5 4 5 4-2 .5-4 2-3.5 4.2.5 2 3.5 2.3 6.5-1.2M12 9c3-4.5 8-3.5 8 .5 0 2.5-2.5 4-5 4 2 .5 4 2 3.5 4.2-.5 2-3.5 2.3-6.5-1.2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    case "explorations":
-      return (
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <path d="M3 6.5l6-2 6 2 6-2v13l-6 2-6-2-6 2v-13z" strokeLinejoin="round" />
-          <path d="M9 4.5v13M15 6.5v13" />
-        </svg>
-      );
-    case "tools":
-      return (
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.7-3.7a5 5 0 01-6.6 6.6l-6.9 6.9a1.8 1.8 0 01-2.6-2.6l6.9-6.9a5 5 0 016.6-6.6l-4.1 3.3z" strokeLinejoin="round" />
-        </svg>
-      );
-    case "podcasts":
-      return (
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <rect x="9" y="3.5" width="6" height="10" rx="3" />
-          <path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M9 21h6" strokeLinecap="round" />
-        </svg>
-      );
-    case "pg-essays":
-      return (
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <path d="M5 4.5h9a2 2 0 012 2V20l-6-3-5 3V4.5z" strokeLinejoin="round" />
-          <path d="M16 6.5h3v13l-3-1.5" strokeLinejoin="round" />
-        </svg>
-      );
-    default:
-      return (
-        <svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden="true">
-          <circle cx="6.5" cy="12" r="1.6" />
-          <circle cx="12" cy="12" r="1.6" />
-          <circle cx="17.5" cy="12" r="1.6" />
-        </svg>
-      );
+  const iconSrc = RAIL_ICON_SRC[id];
+  if (iconSrc) {
+    return (
+      /* eslint-disable-next-line @next/next/no-img-element */
+      <img
+        src={iconSrc}
+        alt=""
+        width={22}
+        height={22}
+        draggable={false}
+        decoding="async"
+        aria-hidden="true"
+        className="size-[24px] select-none object-contain transition-transform duration-150 group-hover:scale-110"
+      />
+    );
   }
+
+  if (id === "home") {
+    return (
+      <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+        <path d="M4 10.5L12 4l8 6.5V20a1 1 0 01-1 1h-4.5v-5.5a2.5 2.5 0 00-5 0V21H5a1 1 0 01-1-1v-9.5z" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden="true">
+      <circle cx="6.5" cy="12" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="17.5" cy="12" r="1.6" />
+    </svg>
+  );
+}
+
+/** High-contrast, isolated Typeface picker with a butter-smooth GPU sliding hover capsule. */
+function StudioTypefaceList({
+  selectedId,
+  reduced,
+  onSelect,
+}: {
+  selectedId: string;
+  reduced: boolean | null;
+  onSelect: (id: (typeof STUDIO_TYPEFACES)[number]["id"]) => void;
+}) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [pillRect, setPillRect] = useState<{ top: number; height: number }>({
+    top: 0,
+    height: 32,
+  });
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const restoreSelectedFont = useCallback(() => {
+    setHoverIdx(null);
+    if (typeof document === "undefined") return;
+    const selected =
+      STUDIO_TYPEFACES.find((t) => t.id === selectedId) ?? STUDIO_TYPEFACES[0];
+    document.documentElement.style.setProperty("--studio-reading-font", selected.family);
+  }, [selectedId]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof document === "undefined") return;
+      const selected =
+        STUDIO_TYPEFACES.find((t) => t.id === getStudioSettings().typeface) ??
+        STUDIO_TYPEFACES[0];
+      document.documentElement.style.setProperty("--studio-reading-font", selected.family);
+    };
+  }, []);
+
+  const previewAt = (idx: number, el: HTMLButtonElement) => {
+    const tf = STUDIO_TYPEFACES[idx];
+    if (!tf) return;
+    setHoverIdx(idx);
+    setPillRect({ top: el.offsetTop, height: el.offsetHeight });
+    if (typeof document !== "undefined") {
+      document.documentElement.style.setProperty("--studio-reading-font", tf.family);
+    }
+  };
+
+  const hoveredTf = hoverIdx !== null ? STUDIO_TYPEFACES[hoverIdx] : null;
+  const isPreviewing = Boolean(hoveredTf && hoveredTf.id !== selectedId);
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-muted">
+          Typeface
+        </p>
+        <span
+          className={`font-mono text-[8.5px] uppercase tracking-[0.14em] text-ink transition-opacity duration-150 ${
+            isPreviewing ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          Previewing
+        </span>
+      </div>
+
+      <div
+        ref={listRef}
+        className="relative space-y-0.5 pt-0.5"
+        onMouseLeave={restoreSelectedFont}
+      >
+        {/* Single GPU-composited sliding hover capsule — zero jitter, zero full-panel re-renders */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 rounded-lg bg-ink/[0.07] will-change-transform"
+          style={{
+            height: `${pillRect.height}px`,
+            transform: `translate3d(0, ${pillRect.top}px, 0)`,
+            opacity: hoverIdx !== null && STUDIO_TYPEFACES[hoverIdx]?.id !== selectedId ? 1 : 0,
+            transition: reduced
+              ? "opacity 100ms ease"
+              : "transform 135ms cubic-bezier(0.22, 1, 0.36, 1), height 135ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease",
+          }}
+        />
+
+        {STUDIO_TYPEFACES.map((tf, idx) => {
+          const active = selectedId === tf.id;
+          const hovering = hoverIdx === idx && !active;
+          return (
+            <button
+              key={tf.id}
+              type="button"
+              onMouseEnter={(e) => previewAt(idx, e.currentTarget)}
+              onFocus={(e) => previewAt(idx, e.currentTarget)}
+              onBlur={restoreSelectedFont}
+              onClick={() => {
+                setHoverIdx(null);
+                onSelect(tf.id);
+              }}
+              aria-pressed={active}
+              style={{ fontFamily: tf.family }}
+              className={`relative z-[1] flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-colors duration-150 ${
+                active
+                  ? "bg-ink/[0.10] font-semibold text-ink ring-1 ring-ink/15"
+                  : hovering
+                    ? "text-ink"
+                    : "text-soft hover:text-ink"
+              }`}
+            >
+              <span
+                className="flex min-w-0 items-center gap-2 transition-transform duration-150 ease-out"
+                style={{ transform: hovering ? "translate3d(3px, 0, 0)" : "translate3d(0, 0, 0)" }}
+              >
+                <span className="truncate">{tf.label}</span>
+                {tf.tag && (
+                  <span
+                    className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[8.5px] uppercase tracking-[0.12em] transition-colors duration-150 ${
+                      active || hovering
+                        ? "bg-ink/[0.12] text-ink"
+                        : "bg-ink/[0.06] text-muted"
+                    }`}
+                  >
+                    {tf.tag}
+                  </span>
+                )}
+              </span>
+              {active && (
+                <span
+                  className="shrink-0 font-mono text-[11px] text-ink"
+                  aria-hidden="true"
+                >
+                  ✓
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 /** Tactile filled-bar slider matching the reference Wallpaper Inspector. */
@@ -159,20 +267,37 @@ function StudioBarSlider({
   defaultValue: number;
   onChange: (n: number) => void;
 }) {
+  const [dragging, setDragging] = useState(false);
   const pct = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
 
   return (
-    <div className="group relative h-[32px] w-full overflow-hidden rounded-[9px] border border-line/70 bg-panel/55 transition-colors hover:border-line">
+    <div
+      className={`group relative h-[32px] w-full overflow-hidden rounded-[9px] border transition-colors duration-150 ${
+        dragging
+          ? "border-ink bg-bg"
+          : "border-line bg-bg/95 hover:border-muted"
+      }`}
+    >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 bg-ink/15 transition-[width] duration-75"
+        className={`pointer-events-none absolute inset-y-0 left-0 transition-[background-color,width] duration-75 ${
+          dragging ? "bg-ink/20" : "bg-panel"
+        }`}
         style={{ width: `${pct}%` }}
       />
       <div className="pointer-events-none relative z-[1] flex h-full items-center justify-between px-2.5 text-[11px]">
-        <span className="font-medium text-soft transition-colors group-hover:text-ink">
+        <span
+          className={`font-medium transition-colors ${
+            dragging ? "text-ink" : "text-ink/90 group-hover:text-ink"
+          }`}
+        >
           {label}
         </span>
-        <span className="font-mono text-[10.5px] tabular-nums text-ink/85">
+        <span
+          className={`origin-right font-mono text-[10.5px] font-medium tabular-nums transition-transform duration-150 ${
+            dragging ? "scale-105 text-ink" : "text-ink/90"
+          }`}
+        >
           {value}
           {unit}
         </span>
@@ -183,6 +308,10 @@ function StudioBarSlider({
         max={max}
         value={value}
         aria-label={label}
+        onPointerDown={() => setDragging(true)}
+        onPointerUp={() => setDragging(false)}
+        onPointerCancel={() => setDragging(false)}
+        onBlur={() => setDragging(false)}
         onChange={(e) => onChange(Number(e.target.value))}
         onDoubleClick={() => onChange(defaultValue)}
         className="studio-range-native absolute inset-0 z-[2] size-full cursor-ew-resize opacity-0"
@@ -304,6 +433,7 @@ export function SceneStudio() {
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [seasonState, setSeasonState] = useState<SeasonState>(() => getSeasonState());
   const [copied, setCopied] = useState(false);
+  const [resetPulse, setResetPulse] = useState(0);
   const [scrollTickIdx, setScrollTickIdx] = useState(0);
   const [rulerOpen, setRulerOpen] = useState(false);
   const [hoveredTickIdx, setHoveredTickIdx] = useState<number | null>(null);
@@ -342,6 +472,35 @@ export function SceneStudio() {
   }, []);
 
   const isColDark = Boolean(settings.columnBg && isHexDark(settings.columnBg));
+  const isHomeSpace = pathname === "/" && activeSpace === "home";
+  const isCleanPaperSpace = pathname === "/" && activeSpace !== "home";
+  const isShapeSpace =
+    pathname === "/" &&
+    (activeSpace === "playground" || activeSpace.startsWith("playground:"));
+  const isNetflixSeriesSpace =
+    pathname === "/" &&
+    (activeSpace === "more:dark" || activeSpace === "more:sex-education");
+  const isPublicThinkingSpace =
+    pathname === "/" && activeSpace === "public-thinking";
+  // Right customization toolbar & drawer belong strictly to the Home reading column.
+  const hideRightChrome = !isHomeSpace;
+  const isLightRail = isPublicThinkingSpace || (!isColDark && !isNetflixSeriesSpace);
+  const railSurface = isNetflixSeriesSpace
+    ? "border-white/[0.08] bg-[#181818] text-white/75"
+    : isShapeSpace
+      ? "border-[#3D372B]/[0.14] bg-[#F1E3C4]/95 text-[#3D372B] backdrop-blur-md"
+      : isPublicThinkingSpace
+        ? "border-black/[0.08] bg-white text-neutral-800"
+      : isCleanPaperSpace
+        ? isLightRail
+          ? "border-black/[0.08] bg-white text-neutral-800"
+          : "border-white/[0.1] bg-[#0e1016] text-white/85"
+        : isLightRail
+          ? "border-[#ddd8ce] bg-[#FAF8F4]/95 text-neutral-800 backdrop-blur-2xl"
+          : "border-white/15 bg-[#0f1117]/90 text-white/85 backdrop-blur-2xl";
+  const rightStripSurface = isLightRail
+    ? "border-[#ddd8ce] bg-[#FAF8F4]/95 text-neutral-800 backdrop-blur-2xl"
+    : "border-line bg-[#0f1117]/90 text-white/85 backdrop-blur-2xl";
 
   const toggleColumnPolarity = () => {
     if (isColDark) {
@@ -384,17 +543,17 @@ export function SceneStudio() {
     };
   }, []);
 
-  // Track Mode 2 panel open attribute on <html> for CSS centering math
+  // Track Mode 2 panel open attribute on <html> for CSS centering math (Home only)
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.studioPanel =
-      settings.mode === "studio" && panelOpen ? "open" : "closed";
+      settings.mode === "studio" && isHomeSpace && panelOpen ? "open" : "closed";
     try {
       window.sessionStorage.setItem("shuv_studio_panel", panelOpen ? "open" : "closed");
     } catch {
       /* ignore */
     }
-  }, [settings.mode, panelOpen]);
+  }, [settings.mode, isHomeSpace, panelOpen]);
 
   // Track actual visible chapter on the Left Vertical Tick Ruler
   useEffect(() => {
@@ -473,8 +632,8 @@ export function SceneStudio() {
         e.preventDefault();
         if (settings.mode === "classic") {
           updateStudioSettings({ mode: "studio" });
-          setPanelOpen(window.innerWidth >= 1120);
-        } else {
+          setPanelOpen(isHomeSpace && window.innerWidth >= 1120);
+        } else if (isHomeSpace) {
           setPanelOpen((v) => !v);
         }
       }
@@ -488,7 +647,7 @@ export function SceneStudio() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [settings.mode]);
+  }, [settings.mode, isHomeSpace]);
 
   const activeCustomId = getCustomPhotoIdFromScene(settings.scene);
   const activeCustomPhoto = activeCustomId
@@ -555,7 +714,7 @@ export function SceneStudio() {
     if (!url) return;
     try {
       const u = new URL(url);
-      window.history.replaceState(null, "", u.pathname + u.search + u.hash);
+      window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
     } catch {
       /* ignore */
     }
@@ -577,6 +736,7 @@ export function SceneStudio() {
     resetStudioSettings();
     resetSeason();
     setCopied(false);
+    setResetPulse((p) => p + 1);
   };
 
   const handleSeasonPick = (id: "auto" | SeasonId) => {
@@ -585,14 +745,23 @@ export function SceneStudio() {
   };
 
   const selectSpace = (id: string) => {
-    setStudioSpace(id);
     setOpenFlyout(null);
     setChaptersOpen(false);
     setRulerOpen(false);
     setHoveredTickIdx(null);
-    if (pathname !== "/") {
-      router.push("/");
+    if (id === "home" && typeof window !== "undefined" && window.innerWidth >= 1120) {
+      setPanelOpen(true);
     }
+    if (pathname !== "/") {
+      const nextUrl =
+        id === "home"
+          ? "/?mode=studio"
+          : `/?mode=studio&space=${encodeURIComponent(id)}`;
+      setStudioSpace(id, { skipHistory: true });
+      router.push(nextUrl);
+      return;
+    }
+    setStudioSpace(id);
   };
 
   const handleCopyContact = async () => {
@@ -647,7 +816,7 @@ export function SceneStudio() {
       {/* PANE 1 (Far-Left): Minimal Vertical App & Space Dock (Desktop/Tablet md+) */}
       <aside
         aria-label="Studio navigation dock"
-        className="fixed inset-y-0 left-0 z-[62] hidden w-[48px] flex-col items-center border-r border-white/15 bg-black/45 py-2.5 text-white/75 backdrop-blur-2xl md:flex"
+        className={`fixed inset-y-0 left-0 z-[62] hidden w-[48px] flex-col items-center border-r py-2.5 transition-colors md:flex ${railSurface}`}
       >
         {/* Top Monogram */}
         <button
@@ -658,7 +827,11 @@ export function SceneStudio() {
           }}
           aria-label="Home top"
           title="Suvendu"
-          className="grid size-8 shrink-0 place-items-center rounded-lg border border-white/25 bg-white/10 font-serif text-sm font-semibold text-white transition-colors hover:border-white/50 hover:bg-white/20"
+          className={`grid size-8 shrink-0 place-items-center rounded-lg border font-serif text-sm font-semibold transition-colors ${
+            isLightRail
+              ? "border-black/15 bg-black/[0.04] text-neutral-900 hover:border-black/30 hover:bg-black/[0.08]"
+              : "border-white/25 bg-white/10 text-white hover:border-white/50 hover:bg-white/20"
+          }`}
         >
           S
         </button>
@@ -696,10 +869,18 @@ export function SceneStudio() {
                       selectSpace(hub.id);
                     }
                   }}
-                  className={`group relative grid size-8 place-items-center rounded-[9px] transition-colors ${
-                    isCurrent || isFlyoutOpen
-                      ? "bg-white/20 text-white shadow-sm"
-                      : "text-white/65 hover:bg-white/15 hover:text-white"
+                  className={`group relative grid size-[34px] place-items-center rounded-[10px] transition-colors ${
+                    isCurrent
+                      ? isLightRail
+                        ? "bg-[#18181b] text-white shadow-sm"
+                        : "bg-white/20 text-white shadow-sm"
+                      : isFlyoutOpen
+                        ? isLightRail
+                          ? "bg-black/[0.08] text-black"
+                          : "bg-white/[0.12] text-white"
+                        : isLightRail
+                          ? "text-[#2b2926] hover:bg-black/[0.06] hover:text-black"
+                          : "text-white/75 hover:bg-white/15 hover:text-white"
                   }`}
                 >
                   <RailHubIcon id={hub.id} />
@@ -708,7 +889,13 @@ export function SceneStudio() {
                   {isFlyout && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute bottom-1 right-1 h-0 w-0 border-b-[5px] border-l-[5px] border-b-white/65 border-l-transparent"
+                      className={`pointer-events-none absolute bottom-1 right-1 h-0 w-0 border-b-[5px] border-l-[5px] border-l-transparent ${
+                        isCurrent
+                          ? "border-b-white/90"
+                          : isLightRail
+                            ? "border-b-black/55"
+                            : "border-b-white/65"
+                      }`}
                     />
                   )}
 
@@ -728,7 +915,10 @@ export function SceneStudio() {
                 </button>
 
                 {hub.dividerAfter && (
-                  <div className="my-1 h-px w-6 bg-white/15" aria-hidden="true" />
+                  <div
+                    className={`my-1 h-px w-6 ${isLightRail ? "bg-black/10" : "bg-white/15"}`}
+                    aria-hidden="true"
+                  />
                 )}
               </div>
             );
@@ -738,17 +928,17 @@ export function SceneStudio() {
           <Link
             href="/music"
             aria-label="Music page"
-            className={`group relative grid size-8 place-items-center rounded-[9px] transition-colors ${
+            className={`group relative grid size-[34px] place-items-center rounded-[10px] transition-colors ${
               pathname === "/music"
-                ? "bg-white/20 text-white shadow-sm"
-                : "text-white/65 hover:bg-white/15 hover:text-white"
+                ? isLightRail
+                  ? "bg-[#18181b] text-white shadow-sm"
+                  : "bg-white/20 text-white shadow-sm"
+                : isLightRail
+                  ? "text-neutral-600 hover:bg-black/[0.05] hover:text-neutral-950"
+                  : "text-white/65 hover:bg-white/15 hover:text-white"
             }`}
           >
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-              <path d="M9 18V5l12-2v13" strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx="6" cy="18" r="3" />
-              <circle cx="18" cy="16" r="3" />
-            </svg>
+            <RailHubIcon id="music" />
             <span
               role="tooltip"
               className="pointer-events-none absolute left-[calc(100%+12px)] z-[70] hidden -translate-x-1 whitespace-nowrap rounded-lg border border-white/15 bg-[#1c1c1e]/95 px-2.5 py-1 font-journal text-[12px] font-medium text-white opacity-0 shadow-lg backdrop-blur-md transition-all duration-150 group-hover:block group-hover:translate-x-0 group-hover:opacity-100"
@@ -762,55 +952,16 @@ export function SceneStudio() {
           </Link>
         </nav>
 
-        {/* Pinned Bottom: Social Links + Copy Contact + Theme + Mode Exit */}
+        {/* Pinned Bottom: Bespoke Social Icons + Rich Hover Popups + Theme + Mode Exit */}
         <div className="mt-auto flex flex-col items-center gap-1 pt-2">
-          {socials.slice(0, 3).map((s) => (
-            <a
-              key={s.label}
-              href={s.href}
-              target={s.href.startsWith("http") ? "_blank" : undefined}
-              rel={s.href.startsWith("http") ? "noopener noreferrer" : undefined}
-              title={s.label}
-              aria-label={s.label}
-              className="grid size-7 place-items-center rounded-lg text-white/65 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              {s.label.toLowerCase().includes("github") ? (
-                <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden="true">
-                  <path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.5 2.87 8.32 6.84 9.67.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.72-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.35 1.12 2.92.86.09-.66.35-1.12.64-1.38-2.22-.26-4.55-1.14-4.55-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05A9.4 9.4 0 0112 6.8c.85 0 1.71.12 2.5.35 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.59.69.49A10.26 10.26 0 0022 12.26C22 6.58 17.52 2 12 2z" />
-                </svg>
-              ) : s.label.toLowerCase().includes("linkedin") ? (
-                <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden="true">
-                  <path d="M6.94 8.5H3.56V19.5H6.94V8.5ZM5.25 3.5A1.97 1.97 0 105.25 7.44 1.97 1.97 0 005.25 3.5ZM20.44 13.02C20.44 9.88 18.76 8.21 16.25 8.21c-1.89 0-2.74 1.05-3.22 1.79V8.5H9.67c.04.96 0 11 0 11h3.36v-6.14c0-.33.02-.65.12-.89.26-.65.86-1.33 1.86-1.33 1.31 0 1.84 1 1.84 2.47v5.89h3.59v-6.48Z" />
-                </svg>
-              ) : (
-                <svg viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M4 4l16 16M20 4L4 20" strokeLinecap="round" />
-                </svg>
-              )}
-            </a>
-          ))}
+          <StudioSocialRail
+            isLightRail={isLightRail}
+            isDarkChrome={isColDark || isNetflixSeriesSpace}
+            contactCopied={contactCopied}
+            onCopyContact={handleCopyContact}
+          />
 
-          {/* Copy Contact Link */}
-          <button
-            type="button"
-            onClick={handleCopyContact}
-            aria-label={contactCopied ? "Copied X link!" : "Copy X contact link"}
-            title={contactCopied ? "Copied contact link!" : "Copy X contact link"}
-            className="grid size-7 place-items-center rounded-lg text-white/65 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            {contactCopied ? (
-              <svg viewBox="0 0 24 24" className="size-3.5 text-emerald-400" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-                <rect x="3" y="5" width="18" height="14" rx="2" />
-                <path d="M3 7l9 6 9-6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            )}
-          </button>
-
-          <div className="my-1 h-px w-5 bg-white/15" aria-hidden="true" />
+          <div className={`my-1 h-px w-5 ${isLightRail ? "bg-black/10" : "bg-white/15"}`} aria-hidden="true" />
 
           {/* Reading Column White / Dark Toggle */}
           <button
@@ -818,7 +969,11 @@ export function SceneStudio() {
             onClick={toggleColumnPolarity}
             aria-label={isColDark ? "Switch reading column to white" : "Switch reading column to dark"}
             title={isColDark ? "White reading column" : "Dark reading column"}
-            className="grid size-8 place-items-center rounded-lg text-white/75 transition-colors hover:bg-white/15 hover:text-white"
+            className={`grid size-8 place-items-center rounded-lg transition-colors ${
+              isLightRail
+                ? "text-neutral-700 hover:bg-black/[0.06] hover:text-neutral-950"
+                : "text-white/75 hover:bg-white/15 hover:text-white"
+            }`}
           >
             {isColDark ? (
               <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -838,7 +993,11 @@ export function SceneStudio() {
             onClick={() => updateStudioSettings({ mode: "classic" })}
             aria-label="Switch back to Mode 1 (Normal site)"
             title="Mode 1 · Normal site"
-            className="grid size-8 place-items-center rounded-lg border border-white/20 bg-white/10 text-white/85 transition-colors hover:bg-white/25 hover:text-white"
+            className={`grid size-8 place-items-center rounded-lg border transition-colors ${
+              isLightRail
+                ? "border-black/15 bg-black/[0.04] text-neutral-800 hover:bg-black/[0.09] hover:text-black"
+                : "border-white/20 bg-white/10 text-white/85 hover:bg-white/25 hover:text-white"
+            }`}
           >
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <rect x="3" y="4" width="18" height="14" rx="2" />
@@ -882,19 +1041,31 @@ export function SceneStudio() {
                         {sub.group}
                       </div>
                     )}
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => selectSpace(sub.id)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left font-journal text-[13.5px] leading-snug transition-colors ${
-                        isSelected
-                          ? "bg-accent/15 font-semibold text-accent"
-                          : "text-ink/85 hover:bg-panel/80 hover:text-ink"
-                      }`}
-                    >
-                      <span className="truncate">{sub.label}</span>
-                      <span className="text-[11px] opacity-40">↗</span>
-                    </button>
+                    {sub.externalUrl ? (
+                      <a
+                        href={sub.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        role="menuitem"
+                        onClick={() => setOpenFlyout(null)}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left font-journal text-[13.5px] leading-snug text-ink/85 transition-colors hover:bg-panel/80 hover:text-ink"
+                      >
+                        <span className="truncate">{sub.label}</span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => selectSpace(sub.id)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left font-journal text-[13.5px] leading-snug transition-colors ${
+                          isSelected
+                            ? "bg-accent/15 font-semibold text-accent"
+                            : "text-ink/85 hover:bg-panel/80 hover:text-ink"
+                        }`}
+                      >
+                        <span className="truncate">{sub.label}</span>
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -1165,20 +1336,33 @@ export function SceneStudio() {
                         </button>
                         {hub.subItems && isExpanded && (
                           <div className="mb-1 ml-6 space-y-0.5 border-l border-line/60 pl-2.5">
-                            {hub.subItems.map((sub) => (
-                              <button
-                                key={sub.id}
-                                type="button"
-                                onClick={() => selectSpace(sub.id)}
-                                className={`block w-full rounded-lg px-2 py-1 text-left font-journal text-[13px] transition-colors ${
-                                  activeSpace === sub.id
-                                    ? "bg-accent/15 font-semibold text-accent"
-                                    : "text-soft hover:bg-panel/70 hover:text-ink"
-                                }`}
-                              >
-                                {sub.label}
-                              </button>
-                            ))}
+                            {hub.subItems.map((sub) =>
+                              sub.externalUrl ? (
+                                <a
+                                  key={sub.id}
+                                  href={sub.externalUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={() => setChaptersOpen(false)}
+                                  className="block w-full rounded-lg px-2 py-1 text-left font-journal text-[13px] text-soft transition-colors hover:bg-panel/70 hover:text-ink"
+                                >
+                                  {sub.label}
+                                </a>
+                              ) : (
+                                <button
+                                  key={sub.id}
+                                  type="button"
+                                  onClick={() => selectSpace(sub.id)}
+                                  className={`block w-full rounded-lg px-2 py-1 text-left font-journal text-[13px] transition-colors ${
+                                    activeSpace === sub.id
+                                      ? "bg-accent/15 font-semibold text-accent"
+                                      : "text-soft hover:bg-panel/70 hover:text-ink"
+                                  }`}
+                                >
+                                  {sub.label}
+                                </button>
+                              )
+                            )}
                           </div>
                         )}
                       </div>
@@ -1245,7 +1429,7 @@ export function SceneStudio() {
           >
             {isColDark ? "☀" : "☾"}
           </button>
-          {activeSpace !== "art" && (
+          {!hideRightChrome && (
             <button
               type="button"
               onClick={() => {
@@ -1260,14 +1444,15 @@ export function SceneStudio() {
         </div>
       </div>
 
-      {/* PANE 2 (Far-Right): Thin Control Icon Strip (hidden in full-page Art gallery) */}
-      {activeSpace !== "art" && (
+      {/* PANE 2 (Far-Right): Thin Control Icon Strip (Home reading column only) */}
+      {!hideRightChrome && (
       <aside
         aria-label="Studio toolbar strip"
-        className="studio-chrome fixed inset-y-0 right-0 z-[61] hidden w-[44px] flex-col items-center border-l border-line/70 bg-bg/70 py-3 backdrop-blur-2xl md:flex"
+        className={`studio-chrome fixed inset-y-0 right-0 z-[61] hidden w-[44px] flex-col items-center border-l py-3 transition-colors md:flex ${rightStripSurface}`}
       >
-        <button
+        <m.button
           type="button"
+          whileTap={reduced ? undefined : { scale: 0.9 }}
           onClick={() => setPanelOpen((v) => !v)}
           aria-label={panelOpen ? "Collapse Studio panel" : "Expand Studio panel"}
           title={panelOpen ? "Collapse panel (Shift+S)" : "Open panel (Shift+S)"}
@@ -1281,11 +1466,12 @@ export function SceneStudio() {
             <path d="M18.4 2.6a2.1 2.1 0 013 3L9.5 17.5l-4 1 1-4L18.4 2.6z" strokeLinejoin="round" />
             <path d="M4 20h16" strokeLinecap="round" />
           </svg>
-        </button>
+        </m.button>
 
         <div className="mt-4 flex flex-col items-center gap-2">
-          <button
+          <m.button
             type="button"
+            whileTap={reduced ? undefined : { scale: 0.9 }}
             onClick={() => {
               setPanelOpen(true);
               setTab("wallpaper");
@@ -1303,10 +1489,11 @@ export function SceneStudio() {
               <circle cx="8.5" cy="9.5" r="1.5" />
               <path d="M21 15l-5-5L5 20" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-          </button>
+          </m.button>
 
-          <button
+          <m.button
             type="button"
+            whileTap={reduced ? undefined : { scale: 0.9 }}
             onClick={() => {
               setPanelOpen(true);
               setTab("column");
@@ -1322,10 +1509,11 @@ export function SceneStudio() {
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
               <path d="M4 6h16M4 12h16M4 18h10" strokeLinecap="round" />
             </svg>
-          </button>
+          </m.button>
 
-          <button
+          <m.button
             type="button"
+            whileTap={reduced ? undefined : { scale: 0.9 }}
             onClick={() => fileInputRef.current?.click()}
             title="Add your photos"
             aria-label="Add your photos"
@@ -1334,7 +1522,7 @@ export function SceneStudio() {
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <path d="M12 5v14M5 12h14" strokeLinecap="round" />
             </svg>
-          </button>
+          </m.button>
         </div>
 
         <div className="mt-auto flex flex-col items-center gap-1.5">
@@ -1355,9 +1543,13 @@ export function SceneStudio() {
 
       {/* PANE 3 (Right-Docked on Desktop >=1120px, Overlay Drawer on Mobile/Tablet <1120px) */}
       <AnimatePresence>
-        {panelOpen && activeSpace !== "art" && (
+        {panelOpen && !hideRightChrome && (
           <>
-            <div
+            <m.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
               className="fixed inset-0 z-[58] bg-black/30 backdrop-blur-[1px] min-[1120px]:hidden"
               onClick={() => setPanelOpen(false)}
               aria-hidden="true"
@@ -1365,10 +1557,10 @@ export function SceneStudio() {
             <m.aside
               role="dialog"
               aria-label="Wallpaper and Reading Column Studio"
-              initial={reduced ? false : { opacity: 0, x: 18 }}
+              initial={reduced ? { opacity: 0 } : { opacity: 0, x: 22 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={reduced ? undefined : { opacity: 0, x: 18 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, x: 18 }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
               onDragOver={(e) => {
                 e.preventDefault();
                 setDragOverDrawer(true);
@@ -1377,19 +1569,36 @@ export function SceneStudio() {
                 if (e.currentTarget === e.target) setDragOverDrawer(false);
               }}
               onDrop={handleDrop}
-              className={`studio-chrome scroll-contain fixed inset-x-3 bottom-[max(4rem,env(safe-area-inset-bottom))] z-[60] flex max-h-[min(74dvh,560px)] flex-col overflow-hidden rounded-2xl border bg-bg/90 shadow-2xl backdrop-blur-2xl md:inset-y-0 md:left-auto md:right-[44px] md:bottom-0 md:max-h-none md:w-[272px] md:rounded-none md:border-y-0 md:border-r-0 ${
+              style={{
+                backgroundColor: isColDark
+                  ? "rgba(15, 17, 23, 0.96)"
+                  : "rgba(250, 248, 244, 0.97)",
+              }}
+              className={`studio-chrome scroll-contain fixed inset-x-3 bottom-[max(4rem,env(safe-area-inset-bottom))] z-[60] flex max-h-[min(74dvh,560px)] flex-col overflow-hidden rounded-2xl border shadow-[0_24px_60px_-20px_rgba(0,0,0,0.22)] backdrop-blur-2xl md:inset-y-0 md:left-auto md:right-[44px] md:bottom-0 md:max-h-none md:w-[272px] md:rounded-none md:border-y-0 md:border-r-0 ${
                 dragOverDrawer
-                  ? "border-accent ring-2 ring-accent/40"
-                  : "border-line/70"
+                  ? "border-ink ring-2 ring-ink/35"
+                  : "border-line"
               }`}
             >
-              {/* Top 2-Tab Pill Switcher: Wallpaper | Reading column */}
+              {/* Top 2-Tab Pill Switcher — real GPU translateX capsule (works inside domAnimation strict) */}
               <div className="flex shrink-0 items-center gap-1.5 px-3 pt-3 pb-2.5">
                 <div
                   role="tablist"
                   aria-label="Studio mode tabs"
-                  className="grid flex-1 grid-cols-2 rounded-full border border-line/70 bg-panel/60 p-0.5"
+                  className="relative grid flex-1 grid-cols-2 rounded-full border border-line bg-panel p-0.5"
                 >
+                  <m.span
+                    aria-hidden="true"
+                    animate={{ x: tab === "wallpaper" ? "0%" : "100%" }}
+                    transition={
+                      reduced
+                        ? { duration: 0 }
+                        : { type: "spring", stiffness: 430, damping: 34, mass: 0.72 }
+                    }
+                    className={`pointer-events-none absolute bottom-0.5 left-0.5 top-0.5 w-[calc(50%-2px)] rounded-full shadow-sm will-change-transform ${
+                      isColDark ? "bg-[#262a36]" : "bg-white ring-1 ring-black/[0.06]"
+                    }`}
+                  />
                   {(
                     [
                       ["wallpaper", "Wallpaper"],
@@ -1404,17 +1613,10 @@ export function SceneStudio() {
                         role="tab"
                         aria-selected={active}
                         onClick={() => setTab(id)}
-                        className={`relative z-[1] rounded-full py-1.5 text-[11px] font-semibold transition-colors ${
-                          active ? "text-ink" : "text-muted hover:text-soft"
+                        className={`relative z-[1] rounded-full py-1.5 text-[11px] font-semibold transition-colors duration-200 ${
+                          active ? "text-ink" : "text-soft hover:text-ink"
                         }`}
                       >
-                        {active && (
-                          <m.span
-                            layoutId="studio-panel-tab"
-                            transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                            className="absolute inset-0 -z-[1] rounded-full bg-bg shadow-sm"
-                          />
-                        )}
                         {label}
                       </button>
                     );
@@ -1424,36 +1626,49 @@ export function SceneStudio() {
                   type="button"
                   onClick={() => setPanelOpen(false)}
                   aria-label="Close Studio panel"
-                  className="hidden size-7 shrink-0 place-items-center rounded-full border border-line/70 bg-panel/60 text-xs text-soft transition-colors hover:text-ink md:inline-grid min-[1120px]:hidden"
+                  className="hidden size-7 shrink-0 place-items-center rounded-full border border-line bg-panel text-xs text-ink transition-colors hover:bg-bg md:inline-grid min-[1120px]:hidden"
                 >
                   ×
                 </button>
               </div>
 
-            {/* Scrollable Body */}
-            <div className="scroll-contain flex-1 space-y-3.5 overflow-y-auto px-3 pb-3">
-              {tab === "wallpaper" ? (
-                <>
+            {/* Scrollable Body — directional slide between Wallpaper & Reading column */}
+            <div className="scroll-contain flex-1 overflow-x-hidden overflow-y-auto px-3 pb-3">
+              <AnimatePresence mode="wait" initial={false}>
+                {tab === "wallpaper" ? (
+                  <m.div
+                    key="inspector-tab-wallpaper"
+                    initial={reduced ? { opacity: 0 } : { opacity: 0, x: -14 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={reduced ? { opacity: 0 } : { opacity: 0, x: -10 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-3.5"
+                  >
                   {/* Compact 6 Classic Preset Pills */}
-                  <div className="grid grid-cols-3 gap-1" aria-label="Quick presets">
+                  <div className="grid grid-cols-3 gap-1.5" aria-label="Quick presets">
                     {STUDIO_PRESETS.map((preset) => {
                       const activePreset =
                         settings.scene === preset.patch.scene &&
                         settings.shader === (preset.patch.shader ?? settings.shader);
                       return (
-                        <button
+                        <m.button
                           key={preset.id}
                           type="button"
+                          whileTap={reduced ? undefined : { scale: 0.93 }}
                           onClick={() => applyStudioPreset(preset)}
                           aria-pressed={activePreset}
-                          className={`truncate rounded-full border px-1.5 py-1 text-center font-mono text-[9px] font-medium transition-colors ${
+                          className={`truncate rounded-full border px-1.5 py-1 text-center font-mono text-[9.5px] font-semibold transition-colors ${
                             activePreset
-                              ? "border-accent/65 bg-accent/15 text-accent"
-                              : "border-line/70 bg-panel/50 text-soft hover:border-accent/45 hover:text-ink"
+                              ? isColDark
+                                ? "border-white bg-white text-[#111318]"
+                                : "border-[#18181b] bg-[#18181b] text-white shadow-xs"
+                              : isColDark
+                                ? "border-line bg-panel text-soft hover:border-white/50 hover:text-white"
+                                : "border-line bg-white text-ink hover:border-[#18181b]"
                           }`}
                         >
                           {preset.label}
-                        </button>
+                        </m.button>
                       );
                     })}
                   </div>
@@ -1461,99 +1676,128 @@ export function SceneStudio() {
                   {/* Your Photos Upload Section */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-muted">
+                      <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted">
                         Your photos {customPhotos.length > 0 ? `· ${customPhotos.length}` : ""}
                       </span>
-                      <button
+                      <m.button
                         type="button"
+                        whileTap={reduced ? undefined : { scale: 0.94 }}
                         onClick={() => fileInputRef.current?.click()}
                         disabled={uploadingPhoto}
-                        className="rounded-full border border-accent/45 bg-accent/15 px-2 py-0.5 font-mono text-[9.5px] font-semibold text-accent transition-colors hover:bg-accent hover:text-bg disabled:opacity-50"
+                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[9.5px] font-semibold transition-colors disabled:opacity-50 ${
+                          isColDark
+                            ? "border-white/30 bg-white/15 text-white hover:bg-white hover:text-[#111318]"
+                            : "border-[#18181b] bg-[#18181b] text-white hover:bg-black"
+                        }`}
                       >
                         {uploadingPhoto ? "Adding…" : "+ Add photos"}
-                      </button>
+                      </m.button>
                     </div>
 
                     {customPhotos.length === 0 ? (
-                      <button
+                      <m.button
                         type="button"
+                        whileTap={reduced ? undefined : { scale: 0.985 }}
                         onClick={() => fileInputRef.current?.click()}
                         disabled={uploadingPhoto}
-                        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line/85 bg-panel/45 px-2.5 py-2 text-[11px] font-medium text-soft transition-colors hover:border-accent/55 hover:text-ink"
+                        className={`flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed px-2.5 py-2 text-[11px] font-medium transition-colors ${
+                          isColDark
+                            ? "border-line bg-panel/60 text-soft hover:border-white/50 hover:text-white"
+                            : "border-line bg-white text-ink hover:border-[#18181b]"
+                        }`}
                       >
                         <span>+ Drop or add your own photo</span>
-                      </button>
+                      </m.button>
                     ) : (
                       <div className="grid grid-cols-3 gap-1.5">
-                        {customPhotos.map((photo) => {
-                          const sceneId = `custom:${photo.id}` as const;
-                          const active = settings.scene === sceneId;
-                          return (
-                            <div key={photo.id} className="group relative">
-                              <button
-                                type="button"
-                                onClick={() => updateStudioSettings({ scene: sceneId })}
-                                aria-pressed={active}
-                                title={photo.name}
-                                className={`block aspect-[4/3] w-full overflow-hidden rounded-md border transition-all ${
-                                  active
-                                    ? "border-accent ring-2 ring-accent/40"
-                                    : "border-line/70 hover:border-accent/50"
-                                }`}
+                        <AnimatePresence initial={false}>
+                          {customPhotos.map((photo) => {
+                            const sceneId = `custom:${photo.id}` as const;
+                            const active = settings.scene === sceneId;
+                            return (
+                              <m.div
+                                key={photo.id}
+                                initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.86 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.82 }}
+                                transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                                className="group relative"
                               >
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={photo.thumbDataUrl}
-                                  alt={photo.name}
-                                  className="size-full object-cover"
-                                />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleRemoveCustomPhoto(photo.id);
-                                }}
-                                aria-label={`Remove ${photo.name}`}
-                                className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded-full bg-black/75 text-[10px] text-white opacity-0 transition-opacity hover:bg-red-500 group-hover:opacity-100 focus-visible:opacity-100"
-                              >
-                                ×
-                              </button>
-                            </div>
-                          );
-                        })}
-                        <button
+                                <button
+                                  type="button"
+                                  onClick={() => updateStudioSettings({ scene: sceneId })}
+                                  aria-pressed={active}
+                                  title={photo.name}
+                                  className={`block aspect-[4/3] w-full overflow-hidden rounded-md border transition-all ${
+                                    active
+                                      ? "border-accent ring-2 ring-accent/40"
+                                      : "border-line/70 hover:border-accent/50"
+                                  }`}
+                                >
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={photo.thumbDataUrl}
+                                    alt={photo.name}
+                                    className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                  />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleRemoveCustomPhoto(photo.id);
+                                  }}
+                                  aria-label={`Remove ${photo.name}`}
+                                  className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded-full bg-black/75 text-[10px] text-white opacity-0 transition-opacity hover:bg-red-500 group-hover:opacity-100 focus-visible:opacity-100"
+                                >
+                                  ×
+                                </button>
+                              </m.div>
+                            );
+                          })}
+                        </AnimatePresence>
+                        <m.button
                           type="button"
+                          whileTap={reduced ? undefined : { scale: 0.92 }}
                           onClick={() => fileInputRef.current?.click()}
                           disabled={uploadingPhoto}
                           aria-label="Add more custom photos"
                           className="grid aspect-[4/3] place-items-center rounded-md border border-dashed border-line/85 bg-panel/45 text-soft transition-colors hover:border-accent/55 hover:text-accent"
                         >
                           +
-                        </button>
+                        </m.button>
                       </div>
                     )}
 
-                    {uploadNotice && (
-                      <p className="text-[10.5px] text-amber-400" role="alert">
-                        {uploadNotice}
-                      </p>
-                    )}
+                    <AnimatePresence initial={false}>
+                      {uploadNotice && (
+                        <m.p
+                          initial={{ opacity: 0, y: -4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          className="text-[10.5px] text-amber-400"
+                          role="alert"
+                        >
+                          {uploadNotice}
+                        </m.p>
+                      )}
+                    </AnimatePresence>
                   </div>
 
-                  {/* 3-Column Visual Wallpaper Grid (Matches Reference Screenshot Mosaic) */}
+                  {/* 3-Column Visual Wallpaper Grid */}
                   <div className="grid grid-cols-3 gap-1.5">
                     {STUDIO_SCENES.map((sc) => {
                       const active = settings.scene === sc.id;
                       return (
-                        <button
+                        <m.button
                           key={sc.id}
                           type="button"
+                          whileTap={reduced ? undefined : { scale: 0.95 }}
                           onClick={() => updateStudioSettings({ scene: sc.id })}
                           aria-pressed={active}
                           aria-label={`${sc.label} — ${sc.caption}`}
                           title={`${sc.label} — ${sc.caption}${sc.collection ? ` (${sc.collection})` : ""}`}
-                          className={`group relative block aspect-[4/3] w-full overflow-hidden rounded-md border transition-all ${
+                          className={`group relative block aspect-[4/3] w-full overflow-hidden rounded-md border transition-[border-color,box-shadow] duration-200 ${
                             active
                               ? "border-accent ring-2 ring-accent/40"
                               : "border-line/70 hover:border-accent/45"
@@ -1565,40 +1809,56 @@ export function SceneStudio() {
                             alt={sc.label}
                             loading="lazy"
                             decoding="async"
-                            className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                            className="size-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.06]"
                           />
                           <span
                             aria-hidden="true"
-                            className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-1 pb-0.5 pt-3 text-left text-[9px] font-medium leading-tight text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 line-clamp-1"
+                            className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-1 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-1 pb-0.5 pt-3 text-left text-[9px] font-medium leading-tight text-white opacity-0 transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 line-clamp-1"
                           >
                             {sc.label}
                           </span>
-                        </button>
+                        </m.button>
                       );
                     })}
                   </div>
 
-                  {/* Active Artwork Title + Subtitle + Museum Archive Metadata */}
-                  {activeCustomPhoto ? (
-                    <div className="pt-0.5">
-                      <p className="font-serif text-[13.5px] font-medium leading-snug text-ink">
-                        {activeCustomPhoto.name}
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        Your uploaded photo · {activeCustomPhoto.width}×{activeCustomPhoto.height}
-                      </p>
-                    </div>
-                  ) : activeSceneMeta ? (
-                    <div className="space-y-0.5 pt-0.5">
-                      <p className="font-serif text-[13.5px] font-medium leading-snug text-ink">
-                        {activeSceneMeta.label}
-                      </p>
-                      <p className="text-[11px] text-muted">{activeSceneMeta.caption}</p>
-                      {activeSceneMeta.collection && (
-                        <p className="text-[10px] text-muted/85">{activeSceneMeta.collection}</p>
-                      )}
-                    </div>
-                  ) : null}
+                  {/* Active Artwork Title + Subtitle (rotating placard cross-fade) */}
+                  <AnimatePresence mode="wait" initial={false}>
+                    {activeCustomPhoto ? (
+                      <m.div
+                        key={`placard-custom-${activeCustomPhoto.id}`}
+                        initial={reduced ? { opacity: 0 } : { opacity: 0, y: 5 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="pt-0.5"
+                      >
+                        <p className="font-serif text-[13.5px] font-medium leading-snug text-ink">
+                          {activeCustomPhoto.name}
+                        </p>
+                        <p className="text-[11px] text-muted">
+                          Your uploaded photo · {activeCustomPhoto.width}×{activeCustomPhoto.height}
+                        </p>
+                      </m.div>
+                    ) : activeSceneMeta ? (
+                      <m.div
+                        key={`placard-scene-${activeSceneMeta.id}`}
+                        initial={reduced ? { opacity: 0 } : { opacity: 0, y: 5 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="space-y-0.5 pt-0.5"
+                      >
+                        <p className="font-serif text-[13.5px] font-medium leading-snug text-ink">
+                          {activeSceneMeta.label}
+                        </p>
+                        <p className="text-[11px] text-muted">{activeSceneMeta.caption}</p>
+                        {activeSceneMeta.collection && (
+                          <p className="text-[10px] text-muted/85">{activeSceneMeta.collection}</p>
+                        )}
+                      </m.div>
+                    ) : null}
+                  </AnimatePresence>
 
                   {/* 4 Filled-Bar Grading Sliders */}
                   <div className="space-y-1.5">
@@ -1643,112 +1903,141 @@ export function SceneStudio() {
                   {/* Background Shader Visual 2-Column Picker */}
                   <div className="space-y-2 pt-1">
                     <div className="flex items-center justify-between">
-                      <p className="text-[11.5px] font-medium text-soft">
+                      <p className="text-[11.5px] font-semibold text-ink">
                         Background shader
                       </p>
-                      {settings.shader !== "clean" && (
-                        <button
-                          type="button"
-                          onClick={() => updateStudioSettings({ shader: "clean" })}
-                          className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-accent hover:underline"
-                        >
-                          Clear
-                        </button>
-                      )}
+                      <AnimatePresence initial={false}>
+                        {settings.shader !== "clean" && (
+                          <m.button
+                            type="button"
+                            initial={{ opacity: 0, scale: 0.9 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.9 }}
+                            transition={{ duration: 0.16 }}
+                            onClick={() => updateStudioSettings({ shader: "clean" })}
+                            className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.14em] text-ink hover:underline"
+                          >
+                            Clear
+                          </m.button>
+                        )}
+                      </AnimatePresence>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {STUDIO_SHADERS.filter((sh) => sh.id !== "clean").map((sh) => {
                         const active = settings.shader === sh.id;
                         return (
-                          <button
+                          <m.button
                             key={sh.id}
                             type="button"
+                            whileTap={reduced ? undefined : { scale: 0.95 }}
                             onClick={() =>
                               updateStudioSettings({
                                 shader: active ? "clean" : sh.id,
                               })
                             }
                             aria-pressed={active}
-                            className={`rounded-lg border p-1 text-left transition-all ${
+                            className={`group rounded-lg border p-1 text-left transition-all duration-200 ${
                               active
-                                ? "border-accent bg-accent/15 ring-1 ring-accent/35"
-                                : "border-line/70 bg-panel/45 hover:border-line"
+                                ? isColDark
+                                  ? "border-white bg-white/10 ring-1 ring-white/35"
+                                  : "border-[#18181b] bg-white ring-1 ring-[#18181b]/25 shadow-xs"
+                                : isColDark
+                                  ? "border-line bg-panel/60 hover:border-white/40"
+                                  : "border-line bg-white hover:border-[#18181b]/50"
                             }`}
                           >
-                            <ShaderCardPreview thumbUrl={previewThumbUrl} shader={sh.id} />
+                            <div className="overflow-hidden rounded-lg transition-transform duration-300 ease-out group-hover:scale-[1.02]">
+                              <ShaderCardPreview thumbUrl={previewThumbUrl} shader={sh.id} />
+                            </div>
                             <p
-                              className={`mt-1 px-0.5 text-[10.5px] font-medium ${
-                                active ? "text-accent" : "text-ink"
+                              className={`mt-1 px-0.5 text-[10.5px] font-semibold transition-colors ${
+                                active ? "text-ink" : "text-soft"
                               }`}
                             >
                               {sh.label}
                             </p>
-                          </button>
+                          </m.button>
                         );
                       })}
                     </div>
 
-                    {/* Tailored per-shader customization controls */}
-                    {settings.shader !== "clean" && (
-                      <div className="space-y-1.5 rounded-xl border border-line/70 bg-panel/45 p-2">
-                        <p className="px-0.5 font-mono text-[9.5px] uppercase tracking-[0.16em] text-accent">
-                          {STUDIO_SHADERS.find((s) => s.id === settings.shader)?.label} settings
-                        </p>
-                        <StudioBarSlider
-                          label={
-                            settings.shader === "water"
-                              ? "Ripple depth"
-                              : settings.shader === "fluted"
-                                ? "Refraction"
-                                : settings.shader === "paper"
-                                  ? "Grain depth"
-                                  : "Dot contrast"
-                          }
-                          value={settings.shaderIntensity}
-                          min={5}
-                          max={100}
-                          unit="%"
-                          defaultValue={DEFAULT_STUDIO_SETTINGS.shaderIntensity}
-                          onChange={(shaderIntensity) =>
-                            updateStudioSettings({ shaderIntensity })
-                          }
-                        />
-                        <StudioBarSlider
-                          label={
-                            settings.shader === "water"
-                              ? "Wave size"
-                              : settings.shader === "fluted"
-                                ? "Rib width"
-                                : settings.shader === "paper"
-                                  ? "Fiber scale"
-                                  : "Dot pitch"
-                          }
-                          value={settings.shaderScale}
-                          min={0}
-                          max={100}
-                          unit="%"
-                          defaultValue={DEFAULT_STUDIO_SETTINGS.shaderScale}
-                          onChange={(shaderScale) => updateStudioSettings({ shaderScale })}
-                        />
-                        {settings.shader === "water" && (
+                    {/* Tailored per-shader customization controls — smooth unfold/collapse */}
+                    <AnimatePresence initial={false}>
+                      {settings.shader !== "clean" && (
+                        <m.div
+                          key={`shader-tray-${settings.shader}`}
+                          initial={reduced ? { opacity: 0 } : { opacity: 0, y: -8, scaleY: 0.96 }}
+                          animate={{ opacity: 1, y: 0, scaleY: 1 }}
+                          exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6, scaleY: 0.96 }}
+                          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                          className="origin-top space-y-1.5 rounded-xl border border-line/70 bg-panel/45 p-2"
+                        >
+                          <p className="px-0.5 font-mono text-[9.5px] uppercase tracking-[0.16em] text-accent">
+                            {STUDIO_SHADERS.find((s) => s.id === settings.shader)?.label} settings
+                          </p>
                           <StudioBarSlider
-                            label="Flow speed"
-                            value={settings.shaderSpeed}
+                            label={
+                              settings.shader === "water"
+                                ? "Ripple depth"
+                                : settings.shader === "fluted"
+                                  ? "Refraction"
+                                  : settings.shader === "paper"
+                                    ? "Grain depth"
+                                    : "Dot contrast"
+                            }
+                            value={settings.shaderIntensity}
+                            min={5}
+                            max={100}
+                            unit="%"
+                            defaultValue={DEFAULT_STUDIO_SETTINGS.shaderIntensity}
+                            onChange={(shaderIntensity) =>
+                              updateStudioSettings({ shaderIntensity })
+                            }
+                          />
+                          <StudioBarSlider
+                            label={
+                              settings.shader === "water"
+                                ? "Wave size"
+                                : settings.shader === "fluted"
+                                  ? "Rib width"
+                                  : settings.shader === "paper"
+                                    ? "Fiber scale"
+                                    : "Dot pitch"
+                            }
+                            value={settings.shaderScale}
                             min={0}
                             max={100}
                             unit="%"
-                            defaultValue={DEFAULT_STUDIO_SETTINGS.shaderSpeed}
-                            onChange={(shaderSpeed) => updateStudioSettings({ shaderSpeed })}
+                            defaultValue={DEFAULT_STUDIO_SETTINGS.shaderScale}
+                            onChange={(shaderScale) => updateStudioSettings({ shaderScale })}
                           />
-                        )}
-                      </div>
-                    )}
+                          {settings.shader === "water" && (
+                            <StudioBarSlider
+                              label="Flow speed"
+                              value={settings.shaderSpeed}
+                              min={0}
+                              max={100}
+                              unit="%"
+                              defaultValue={DEFAULT_STUDIO_SETTINGS.shaderSpeed}
+                              onChange={(shaderSpeed) => updateStudioSettings({ shaderSpeed })}
+                            />
+                          )}
+                        </m.div>
+                      )}
+                    </AnimatePresence>
                   </div>
-                </>
-              ) : (
-                /* READING COLUMN TAB — Full Typography, Shape, Colour & Typeface Inspector */
-                <div className="space-y-4">
-                  {/* Show reading column toggle switch */}
+                  </m.div>
+                ) : (
+                  /* READING COLUMN TAB — Full Typography, Shape, Colour & Typeface Inspector */
+                  <m.div
+                    key="inspector-tab-column"
+                    initial={reduced ? { opacity: 0 } : { opacity: 0, x: 14 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={reduced ? { opacity: 0 } : { opacity: 0, x: 10 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-4"
+                  >
+                  {/* Show reading column toggle switch (fixed h-[18px] w-[18px] spring thumb) */}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[12px] font-medium text-ink">
                       Show reading column
@@ -1761,16 +2050,20 @@ export function SceneStudio() {
                       onClick={() =>
                         updateStudioSettings({ showColumn: !settings.showColumn })
                       }
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-200 ${
                         settings.showColumn
-                          ? "border-sky-400/60 bg-sky-400/80"
+                          ? "border-ink bg-ink"
                           : "border-line bg-panel/80"
                       }`}
                     >
-                      <span
-                        className={`inline-block size-4.5 rounded-full bg-white shadow-sm transition-transform ${
-                          settings.showColumn ? "translate-x-[22px]" : "translate-x-[3px]"
-                        }`}
+                      <m.span
+                        animate={{ x: settings.showColumn ? 21 : 3 }}
+                        transition={
+                          reduced
+                            ? { duration: 0 }
+                            : { type: "spring", stiffness: 520, damping: 32 }
+                        }
+                        className="inline-block h-[18px] w-[18px] rounded-full bg-bg shadow-sm"
                       />
                     </button>
                   </div>
@@ -1781,8 +2074,9 @@ export function SceneStudio() {
                       Presets
                     </p>
                     <div className="grid grid-cols-2 gap-1.5">
-                      <button
+                      <m.button
                         type="button"
+                        whileTap={reduced ? undefined : { scale: 0.95 }}
                         onClick={() =>
                           updateStudioSettings({
                             columnBg: "",
@@ -1794,15 +2088,16 @@ export function SceneStudio() {
                         aria-pressed={!settings.columnBg}
                         className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-[11.5px] font-semibold transition-colors ${
                           !settings.columnBg
-                            ? "border-accent bg-accent/15 text-accent"
-                            : "border-line/75 bg-panel/55 text-soft hover:text-ink"
+                            ? "border-ink bg-ink text-bg shadow-xs"
+                            : "border-line bg-bg text-ink hover:border-muted"
                         }`}
                       >
-                        <span className="size-4 shrink-0 rounded border border-black/15 bg-white" aria-hidden="true" />
+                        <span className="size-4 shrink-0 rounded border border-black/20 bg-white" aria-hidden="true" />
                         <span>Light</span>
-                      </button>
-                      <button
+                      </m.button>
+                      <m.button
                         type="button"
+                        whileTap={reduced ? undefined : { scale: 0.95 }}
                         onClick={() =>
                           updateStudioSettings({
                             columnBg: "#0E1016",
@@ -1814,13 +2109,13 @@ export function SceneStudio() {
                         aria-pressed={settings.columnBg === "#0E1016"}
                         className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-[11.5px] font-semibold transition-colors ${
                           settings.columnBg === "#0E1016"
-                            ? "border-accent bg-accent/15 text-accent"
-                            : "border-line/75 bg-panel/55 text-soft hover:text-ink"
+                            ? "border-ink bg-ink text-bg shadow-xs"
+                            : "border-line bg-bg text-ink hover:border-muted"
                         }`}
                       >
                         <span className="size-4 shrink-0 rounded border border-white/20 bg-[#12141a]" aria-hidden="true" />
                         <span>Dark</span>
-                      </button>
+                      </m.button>
                     </div>
                   </div>
 
@@ -1881,48 +2176,51 @@ export function SceneStudio() {
                       Text styles
                     </p>
                     <div className="grid grid-cols-3 gap-1.5">
-                      <button
+                      <m.button
                         type="button"
+                        whileTap={reduced ? undefined : { scale: 0.92 }}
                         aria-pressed={settings.columnBold}
                         onClick={() =>
                           updateStudioSettings({ columnBold: !settings.columnBold })
                         }
                         className={`rounded-xl border py-1.5 text-[12px] font-bold transition-colors ${
                           settings.columnBold
-                            ? "border-accent bg-accent/15 text-accent"
-                            : "border-line/75 bg-panel/55 text-ink hover:border-line"
+                            ? "border-ink bg-ink text-bg"
+                            : "border-line bg-bg text-ink hover:border-muted"
                         }`}
                       >
                         B
-                      </button>
-                      <button
+                      </m.button>
+                      <m.button
                         type="button"
+                        whileTap={reduced ? undefined : { scale: 0.92 }}
                         aria-pressed={settings.columnItalic}
                         onClick={() =>
                           updateStudioSettings({ columnItalic: !settings.columnItalic })
                         }
                         className={`rounded-xl border py-1.5 font-serif text-[13px] italic transition-colors ${
                           settings.columnItalic
-                            ? "border-accent bg-accent/15 text-accent"
-                            : "border-line/75 bg-panel/55 text-ink hover:border-line"
+                            ? "border-ink bg-ink text-bg"
+                            : "border-line bg-bg text-ink hover:border-muted"
                         }`}
                       >
                         I
-                      </button>
-                      <button
+                      </m.button>
+                      <m.button
                         type="button"
+                        whileTap={reduced ? undefined : { scale: 0.92 }}
                         aria-pressed={settings.columnCaps}
                         onClick={() =>
                           updateStudioSettings({ columnCaps: !settings.columnCaps })
                         }
                         className={`rounded-xl border py-1.5 text-[12px] font-medium transition-colors ${
                           settings.columnCaps
-                            ? "border-accent bg-accent/15 text-accent"
-                            : "border-line/75 bg-panel/55 text-ink hover:border-line"
+                            ? "border-ink bg-ink text-bg"
+                            : "border-line bg-bg text-ink hover:border-muted"
                         }`}
                       >
                         Aa
-                      </button>
+                      </m.button>
                     </div>
                   </div>
 
@@ -2011,45 +2309,12 @@ export function SceneStudio() {
                     />
                   </div>
 
-                  {/* Typeface Selector (includes website fonts + editorial classics) */}
-                  <div className="space-y-1">
-                    <p className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-muted">
-                      Typeface
-                    </p>
-                    <div className="space-y-0.5 pt-0.5">
-                      {STUDIO_TYPEFACES.map((tf) => {
-                        const active = settings.typeface === tf.id;
-                        return (
-                          <button
-                            key={tf.id}
-                            type="button"
-                            onClick={() => updateStudioSettings({ typeface: tf.id })}
-                            aria-pressed={active}
-                            style={{ fontFamily: tf.family }}
-                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[13.5px] transition-colors ${
-                              active
-                                ? "bg-panel/80 font-semibold text-ink"
-                                : "text-soft hover:bg-panel/45 hover:text-ink"
-                            }`}
-                          >
-                            <span className="flex min-w-0 items-center gap-2">
-                              <span className="truncate">{tf.label}</span>
-                              {tf.tag && (
-                                <span className="shrink-0 rounded bg-ink/10 px-1.5 py-0.5 font-mono text-[8.5px] uppercase tracking-[0.12em] text-muted">
-                                  {tf.tag}
-                                </span>
-                              )}
-                            </span>
-                            {active && (
-                              <span className="shrink-0 font-mono text-[11px] text-accent" aria-hidden="true">
-                                ✓
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  {/* Isolated high-contrast Typeface Selector with butter-smooth sliding pill */}
+                  <StudioTypefaceList
+                    selectedId={settings.typeface}
+                    reduced={reduced}
+                    onSelect={(typeface) => updateStudioSettings({ typeface })}
+                  />
 
                   {/* Site Mode + Vignette + Season */}
                   <div className="space-y-2 border-t border-line/60 pt-3">
@@ -2069,51 +2334,87 @@ export function SceneStudio() {
                             ? !seasonState.isPreview
                             : seasonState.isPreview && seasonState.season === opt.id;
                         return (
-                          <button
+                          <m.button
                             key={opt.id}
                             type="button"
+                            whileTap={reduced ? undefined : { scale: 0.94 }}
                             onClick={() => handleSeasonPick(opt.id)}
                             aria-pressed={active}
                             className={`rounded-lg border py-1 text-[10.5px] font-semibold transition-colors ${
                               active
-                                ? "border-accent bg-accent/15 text-accent"
-                                : "border-line/75 bg-panel/50 text-soft hover:text-ink"
+                                ? "border-ink bg-ink text-bg"
+                                : "border-line bg-bg text-ink hover:border-muted"
                             }`}
                           >
                             {opt.label}
-                          </button>
+                          </m.button>
                         );
                       })}
                     </div>
-                    <button
+                    <m.button
                       type="button"
+                      whileTap={reduced ? undefined : { scale: 0.97 }}
                       onClick={() => updateStudioSettings({ mode: "classic" })}
-                      className="w-full rounded-lg border border-line/80 bg-panel/60 py-1.5 text-[11px] font-semibold text-soft transition-colors hover:border-accent/55 hover:text-ink"
+                      className="w-full rounded-lg border border-line bg-bg py-1.5 text-[11px] font-semibold text-ink transition-colors hover:border-ink"
                     >
                       Switch to Mode 1 · Classic Site
-                    </button>
+                    </m.button>
                   </div>
-                </div>
-              )}
+                  </m.div>
+                )}
+              </AnimatePresence>
             </div>
 
-            {/* Footer Actions: Copy settings + Reset */}
-            <div className="shrink-0 border-t border-line/70 px-3 py-2.5">
+            {/* Footer Actions: Copy settings morph + Reset detent spin */}
+            <div className="shrink-0 border-t border-line px-3 py-2.5">
               <div className="grid grid-cols-2 gap-2">
-                <button
+                <m.button
                   type="button"
+                  whileTap={reduced ? undefined : { scale: 0.95 }}
                   onClick={handleCopyLink}
-                  className="min-h-[34px] rounded-lg border border-line/85 bg-panel/70 px-2.5 text-[11px] font-semibold text-ink transition-colors hover:border-accent/55 hover:text-accent"
+                  className={`min-h-[34px] overflow-hidden rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                    copied
+                      ? "border-emerald-700 bg-emerald-700 text-white"
+                      : isColDark
+                        ? "border-white bg-white text-[#111318] hover:bg-white/90"
+                        : "border-[#18181b] bg-[#18181b] text-white hover:bg-black"
+                  }`}
                 >
-                  {copied ? "Copied!" : "Copy settings"}
-                </button>
-                <button
+                  <AnimatePresence mode="wait" initial={false}>
+                    <m.span
+                      key={copied ? "copied" : "copy"}
+                      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      className="inline-block"
+                    >
+                      {copied ? "Copied!" : "Copy settings"}
+                    </m.span>
+                  </AnimatePresence>
+                </m.button>
+                <m.button
                   type="button"
+                  whileTap={reduced ? undefined : { scale: 0.95 }}
                   onClick={handleReset}
-                  className="min-h-[34px] rounded-lg border border-line/85 bg-panel/70 px-2.5 text-[11px] font-semibold text-soft transition-colors hover:border-muted hover:text-ink"
+                  className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                    isColDark
+                      ? "border-line bg-panel text-white hover:border-white/50"
+                      : "border-line bg-white text-ink hover:border-[#18181b]"
+                  }`}
                 >
-                  Reset
-                </button>
+                  <m.span
+                    key={resetPulse}
+                    aria-hidden="true"
+                    initial={reduced || resetPulse === 0 ? false : { rotate: -360 }}
+                    animate={{ rotate: 0 }}
+                    transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+                    className="inline-block text-[12px]"
+                  >
+                    ↺
+                  </m.span>
+                  <span>Reset</span>
+                </m.button>
               </div>
             </div>
           </m.aside>

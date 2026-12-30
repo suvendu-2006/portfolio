@@ -349,7 +349,7 @@ export function ConstellationWall() {
             <p className="editorial-kicker mb-3.5">05 · Constellation</p>
             <h2 className="editorial-heading text-balance">
               Chart a star{" "}
-              <span className="font-serif font-normal italic text-soft">
+              <span className="text-accent">
                 in the night sky
               </span>
             </h2>

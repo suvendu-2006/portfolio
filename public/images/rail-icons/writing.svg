@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" shape-rendering="geometricPrecision">
+  <defs>
+    <linearGradient id="wt" x1="20" y1="6" x2="32" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e39a4b"/>
+      <stop offset="35%" stop-color="#9c4e1c"/>
+      <stop offset="72%" stop-color="#c9742f"/>
+      <stop offset="100%" stop-color="#5d2a0d"/>
+    </linearGradient>
+    <linearGradient id="wg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff2bd"/>
+      <stop offset="48%" stop-color="#d8a23c"/>
+      <stop offset="100%" stop-color="#875c14"/>
+    </linearGradient>
+    <radialGradient id="wi" cx="35%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#699bf7"/>
+      <stop offset="50%" stop-color="#224685"/>
+      <stop offset="100%" stop-color="#0e1d3b"/>
+    </radialGradient>
+  </defs>
+  <g transform="rotate(45 25 22)">
+    <!-- Tortoiseshell barrel -->
+    <path d="M19.5 3.5 C19.5 1 30.5 1 30.5 3.5 L31.2 24 L18.8 24 Z" fill="url(#wt)" stroke="#4f230a" stroke-width="1.1"/>
+    <!-- Highlight sheen -->
+    <rect x="21.4" y="5" width="2.2" height="17.5" rx="1.1" fill="#ffe9c2" opacity="0.48"/>
+    <!-- Gold cap & clip -->
+    <path d="M19.5 4.2 C19.5 0.6 30.5 0.6 30.5 4.2 Z" fill="url(#wg)" stroke="#5c3d0e" stroke-width="0.9"/>
+    <rect x="28" y="5.5" width="2.8" height="13.5" rx="1.4" fill="url(#wg)" stroke="#5c3d0e" stroke-width="0.7"/>
+    <!-- Wide gold collar band -->
+    <rect x="18" y="23.2" width="14" height="3.6" rx="1" fill="url(#wg)" stroke="#5c3d0e" stroke-width="0.9"/>
+    <!-- Dark grip section -->
+    <path d="M19.4 26.8 L30.6 26.8 L29.2 31.4 L20.8 31.4 Z" fill="#2c2019" stroke="#160f0b" stroke-width="0.8"/>
+    <!-- Large sculpted gold nib -->
+    <path d="M20.6 31.4 L29.4 31.4 L31.4 36.2 L25 46.2 L18.6 36.2 Z" fill="url(#wg)" stroke="#5c3d0e" stroke-width="1" stroke-linejoin="round"/>
+    <line x1="25" y1="36.2" x2="25" y2="45.8" stroke="#3c2408" stroke-width="1.4"/>
+    <circle cx="25" cy="35.6" r="1.7" fill="#3c2408"/>
+  </g>
+  <!-- Crisp glossy ink drop -->
+  <path d="M9.6 35.5 C9.6 35.5 5 40.8 5 43.4 A4.6 4.6 0 0 0 14.2 43.4 C14.2 40.8 9.6 35.5 9.6 35.5 Z" fill="url(#wi)" stroke="#1b3a70" stroke-width="1"/>
+  <circle cx="8" cy="42.4" r="1.3" fill="#b7d3ff" opacity="0.85"/>
+</svg>

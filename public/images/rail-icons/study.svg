@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" shape-rendering="geometricPrecision">
+  <defs>
+    <linearGradient id="cb" x1="8" y1="6" x2="40" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde8a6"/>
+      <stop offset="38%" stop-color="#d49d3a"/>
+      <stop offset="72%" stop-color="#9e6d1c"/>
+      <stop offset="100%" stop-color="#f0cb6e"/>
+    </linearGradient>
+    <radialGradient id="cd" cx="42%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#fffef9"/>
+      <stop offset="70%" stop-color="#f6e9cb"/>
+      <stop offset="100%" stop-color="#d8be89"/>
+    </radialGradient>
+    <linearGradient id="cn" x1="24" y1="12" x2="24" y2="27" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff5a47"/>
+      <stop offset="100%" stop-color="#b92218"/>
+    </linearGradient>
+  </defs>
+  <!-- Top pendant ring -->
+  <circle cx="24" cy="5.5" r="3.6" fill="none" stroke="url(#cb)" stroke-width="2.2"/>
+  <rect x="20.5" y="7.5" width="7" height="4.2" rx="1.4" fill="url(#cb)" stroke="#694610" stroke-width="0.9"/>
+  <!-- Outer brass casing -->
+  <circle cx="24" cy="27" r="18.2" fill="url(#cb)" stroke="#5c3c0c" stroke-width="1.2"/>
+  <!-- Inner bezel ring -->
+  <circle cx="24" cy="27" r="14.6" fill="#7d5618"/>
+  <!-- Crisp ivory dial -->
+  <circle cx="24" cy="27" r="13.4" fill="url(#cd)"/>
+  <!-- Cardinal ticks -->
+  <g stroke="#3d2b12" stroke-width="1.7" stroke-linecap="round">
+    <line x1="24" y1="15.2" x2="24" y2="18.2"/>
+    <line x1="24" y1="35.8" x2="24" y2="38.8"/>
+    <line x1="12.2" y1="27" x2="15.2" y2="27"/>
+    <line x1="32.8" y1="27" x2="35.8" y2="27"/>
+  </g>
+  <!-- Compass needle -->
+  <g transform="rotate(28 24 27)">
+    <polygon points="24,15.6 27.6,27 24,27" fill="#c7281e"/>
+    <polygon points="24,15.6 20.4,27 24,27" fill="url(#cn)"/>
+    <polygon points="24,38.4 27.6,27 24,27" fill="#232a36"/>
+    <polygon points="24,38.4 20.4,27 24,27" fill="#4f5b6e"/>
+  </g>
+  <!-- Brass center cap -->
+  <circle cx="24" cy="27" r="2.6" fill="url(#cb)" stroke="#53360c" stroke-width="0.9"/>
+  <!-- Crisp glass specular highlight -->
+  <path d="M13 22 A13 13 0 0 1 32 16.5 Q24 23 13 25.5 Z" fill="#ffffff" opacity="0.32"/>
+</svg>

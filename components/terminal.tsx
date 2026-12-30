@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { phelpsQuotes, projects, site, skills, githubUser } from "@/data/content";
 import { VisitorPill } from "@/components/visitor-pill";
 
@@ -211,24 +212,63 @@ export function Terminal() {
     };
   }, []);
 
-  // the whisper lives on the homepage: visible while you're at the hero,
-  // fades once you scroll into the site
+  // the whisper lives strictly on the homepage hero: hidden on other routes
+  // and immediately hidden once you scroll past the hero section
+  const pathname = usePathname();
+  const isHome = pathname === "/";
   const [heroZone, setHeroZone] = useState(true);
   const [warmedUp, setWarmedUp] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setHeroZone(window.scrollY < 300);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+    if (!isHome) {
+      setHeroZone(false);
+      return;
+    }
+
+    const computeHeroZone = () => {
+      const y =
+        window.scrollY ||
+        document.documentElement.scrollTop ||
+        document.body.scrollTop ||
+        0;
+      const hero = document.querySelector<HTMLElement>('section[aria-label="Introduction"]');
+      if (hero) {
+        const rect = hero.getBoundingClientRect();
+        // Visible only while still inside the homepage hero near the top
+        setHeroZone(y < 300 && rect.bottom > window.innerHeight * 0.45);
+      } else {
+        setHeroZone(y < 300);
+      }
+    };
+
+    computeHeroZone();
+    window.addEventListener("scroll", computeHeroZone, { passive: true });
+    window.addEventListener("resize", computeHeroZone, { passive: true });
+    window.addEventListener("hashchange", computeHeroZone, { passive: true });
+
+    const hero = document.querySelector<HTMLElement>('section[aria-label="Introduction"]');
+    const io =
+      hero && typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(() => computeHeroZone(), {
+            threshold: [0, 0.25, 0.5, 0.75, 1],
+          })
+        : null;
+    if (io && hero) io.observe(hero);
+
+    return () => {
+      window.removeEventListener("scroll", computeHeroZone);
+      window.removeEventListener("resize", computeHeroZone);
+      window.removeEventListener("hashchange", computeHeroZone);
+      io?.disconnect();
+    };
+  }, [isHome]);
 
   useEffect(() => {
     const t = window.setTimeout(() => setWarmedUp(true), 2500);
     return () => window.clearTimeout(t);
   }, []);
 
-  const hintVisible = warmedUp && heroZone && !open;
+  const hintVisible = isHome && warmedUp && heroZone && !open;
 
   // focus + keep the output pinned to the bottom
   useEffect(() => {
@@ -250,19 +290,25 @@ export function Terminal() {
 
   return (
     <>
-      {/* the whisper — homepage only, fades away once you're in the site */}
-      <button
-        type="button"
-        onClick={() => {
-          setOpen(true);
-        }}
-        aria-label="Open terminal"
-        className={`terminal-hint fixed bottom-8 sm:bottom-10 left-1/2 -translate-x-1/2 z-[105] hidden items-center gap-2 rounded-full border border-line bg-panel/90 px-4 py-2 font-mono text-[11px] text-muted shadow-lg backdrop-blur transition-all duration-500 hover:border-accent/50 hover:text-accent sm:flex ${
-          hintVisible ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-2 opacity-0"
-        }`}
-      >
-        <span className="text-accent">~</span> psst — press ~ for secrets
-      </button>
+      {/* the whisper — homepage hero only, disappears once you cross past the homepage */}
+      {isHome ? (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+          }}
+          aria-label="Open terminal"
+          aria-hidden={!hintVisible}
+          tabIndex={hintVisible ? 0 : -1}
+          className={`terminal-hint fixed bottom-8 sm:bottom-10 left-1/2 -translate-x-1/2 z-[105] hidden items-center gap-2 rounded-full border border-line bg-panel/90 px-4 py-2 font-mono text-[11px] text-muted shadow-lg backdrop-blur transition-all duration-300 hover:border-accent/50 hover:text-accent sm:flex ${
+            hintVisible
+              ? "translate-y-0 opacity-100 visible"
+              : "pointer-events-none -translate-y-2 opacity-0 invisible"
+          }`}
+        >
+          <span className="text-accent">~</span> psst — press ~ for secrets
+        </button>
+      ) : null}
 
       {open ? (
         <div

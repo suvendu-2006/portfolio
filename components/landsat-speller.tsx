@@ -376,11 +376,11 @@ export function LandsatSpeller({
       <div className="mx-auto w-full max-w-[1500px] px-3 sm:px-6 lg:px-8">
         <Reveal>
           <div className="text-center">
-            <h2 className="font-display text-4xl font-extrabold tracking-tight text-ink sm:text-6xl lg:text-7xl">
+            <h2 className="editorial-heading text-balance">
               <MaskReveal delay={0.08}>
                 <InkFill>
                   wanna see a{" "}
-                  <span className="relative inline-block font-serif font-medium text-accent">
+                  <span className="relative inline-block text-accent">
                     surprise
                     <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.5} />
                   </span>

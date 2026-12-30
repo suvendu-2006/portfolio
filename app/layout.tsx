@@ -1,15 +1,27 @@
 import dynamic from "next/dynamic";
 import type { Metadata, Viewport } from "next";
 import {
+  Almendra,
   Bricolage_Grotesque,
+  Cardo,
   Caveat,
+  Cinzel,
+  Cinzel_Decorative,
   Cormorant_Garamond,
+  Cormorant_Unicase,
+  DM_Sans,
   EB_Garamond,
+  Forum,
+  IM_Fell_English,
   Inter,
   Lato,
   Playfair_Display,
+  Plus_Jakarta_Sans,
   Space_Grotesk,
   Spectral,
+  Texturina,
+  Uncial_Antiqua,
+  UnifrakturMaguntia,
 } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
@@ -85,10 +97,111 @@ const cormorant = Cormorant_Garamond({
   preload: false,
 });
 
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-plus-jakarta",
+  display: "swap",
+  preload: false,
+});
+
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-dm-sans",
+  display: "swap",
+  preload: false,
+});
+
 const spectral = Spectral({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-spectral",
+  display: "swap",
+  preload: true,
+});
+
+/* Ancient & Classical Foundry Fonts (lazy-loaded on demand) */
+const cinzel = Cinzel({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-cinzel",
+  display: "swap",
+  preload: false,
+});
+
+const cinzelDecorative = Cinzel_Decorative({
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  variable: "--font-cinzel-dec",
+  display: "swap",
+  preload: false,
+});
+
+const uncialAntiqua = Uncial_Antiqua({
+  subsets: ["latin"],
+  weight: ["400"],
+  variable: "--font-uncial",
+  display: "swap",
+  preload: false,
+});
+
+const unifraktur = UnifrakturMaguntia({
+  subsets: ["latin"],
+  weight: ["400"],
+  variable: "--font-fraktur",
+  display: "swap",
+  preload: false,
+});
+
+const imFellEnglish = IM_Fell_English({
+  subsets: ["latin"],
+  weight: ["400"],
+  style: ["normal", "italic"],
+  variable: "--font-im-fell",
+  display: "swap",
+  preload: false,
+});
+
+const forum = Forum({
+  subsets: ["latin"],
+  weight: ["400"],
+  variable: "--font-forum",
+  display: "swap",
+  preload: false,
+});
+
+const cardo = Cardo({
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-cardo",
+  display: "swap",
+  preload: false,
+});
+
+const texturina = Texturina({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-texturina",
+  display: "swap",
+  preload: false,
+});
+
+const almendra = Almendra({
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-almendra",
+  display: "swap",
+  preload: false,
+});
+
+const cormorantUnicase = Cormorant_Unicase({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-unicase",
   display: "swap",
   preload: false,
 });
@@ -143,7 +256,7 @@ const jsonLd = {
 };
 
 /** Applied before first paint to avoid theme / studio backdrop flashes */
-const themeInit = `try{var d=document.documentElement;if(localStorage.getItem("theme")==="light")d.dataset.theme="light";var raw=localStorage.getItem("shuv_studio_v1");var st=raw?JSON.parse(raw):null;var md=(st&&st.mode==="studio")||new URLSearchParams(location.search).has("scene")?"studio":"classic";var bad={snowfield:1,grid:1,minimal:1,"carina-cliffs":1,pillars:1,"saturn-cassini":1,orbit:1,earthrise:1};var sc=(st&&st.scene&&!bad[st.scene])?st.scene:"nastagio-ii";d.dataset.studioMode=md;d.dataset.studioScene=sc;d.dataset.studioSpace="home";d.dataset.studioActive=md==="studio"&&sc!=="aurora"?"true":"false";d.dataset.studioShader=(st&&st.shader)||"clean";if(md==="studio"){d.style.setProperty("--studio-darken-alpha",String(((st&&typeof st.darken==="number"?st.darken:0))/100));d.style.setProperty("--studio-vignette-alpha",String(((st&&typeof st.vignette==="number"?st.vignette:10))/100));}}catch(_){}`;
+const themeInit = `try{var d=document.documentElement;if(localStorage.getItem("theme")==="light")d.dataset.theme="light";var raw=localStorage.getItem("shuv_studio_v1");var st=raw?JSON.parse(raw):null;var sp=new URLSearchParams(location.search);var md=(st&&st.mode==="studio")||sp.has("scene")||sp.get("mode")==="studio"||sp.has("space")?"studio":"classic";var bad={snowfield:1,grid:1,minimal:1,"carina-cliffs":1,pillars:1,"saturn-cassini":1,orbit:1,earthrise:1};var sc=(st&&st.scene&&!bad[st.scene])?st.scene:"nastagio-ii";var savedSpace=sp.get("space")||localStorage.getItem("shuv_studio_space_v1")||"home";d.dataset.studioMode=md;d.dataset.studioScene=sc;d.dataset.studioSpace=savedSpace;d.dataset.studioActive=md==="studio"&&sc!=="aurora"?"true":"false";d.dataset.studioShader=(st&&st.shader)||"clean";if(md==="studio"){d.style.setProperty("--studio-darken-alpha",String(((st&&typeof st.darken==="number"?st.darken:0))/100));d.style.setProperty("--studio-vignette-alpha",String(((st&&typeof st.vignette==="number"?st.vignette:10))/100));}}catch(_){}`;
 
 const consoleSig = `try{
 console.log("%c S. ","background:#5fbdaa;color:#0a0a0b;font-size:26px;font-weight:800;border-radius:10px;padding:2px 14px");
@@ -156,7 +269,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       data-theme="dark"
-      className={`${display.variable} ${body.variable} ${serif.variable} ${hand.variable} ${journal.variable} ${lato.variable} ${spaceGrotesk.variable} ${cormorant.variable} ${spectral.variable}`}
+      suppressHydrationWarning
+      className={`${display.variable} ${body.variable} ${serif.variable} ${hand.variable} ${journal.variable} ${lato.variable} ${spaceGrotesk.variable} ${cormorant.variable} ${plusJakarta.variable} ${dmSans.variable} ${spectral.variable} ${cinzel.variable} ${cinzelDecorative.variable} ${uncialAntiqua.variable} ${unifraktur.variable} ${imFellEnglish.variable} ${forum.variable} ${cardo.variable} ${texturina.variable} ${almendra.variable} ${cormorantUnicase.variable}`}
     >
       <head>
         <link rel="dns-prefetch" href="https://i.scdn.co" />

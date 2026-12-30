@@ -19,7 +19,7 @@ import {
   type CustomPhoto,
 } from "@/lib/custom-photos";
 
-const VERT_SRC = `#version 300 es
+export const BACKDROP_VERT_SRC = `#version 300 es
 in vec2 aPos;
 out vec2 vUv;
 void main() {
@@ -28,7 +28,7 @@ void main() {
 }
 `;
 
-const FRAG_SRC = `#version 300 es
+export const BACKDROP_FRAG_SRC = `#version 300 es
 precision highp float;
 
 uniform sampler2D uTex;
@@ -224,7 +224,7 @@ void main() {
 }
 `;
 
-function shaderToInt(sh: StudioShaderId): number {
+export function shaderToInt(sh: StudioShaderId): number {
   switch (sh) {
     case "fluted":
       return 1;
@@ -328,8 +328,8 @@ export function SceneBackdrop() {
       return;
     }
 
-    const vs = compile(gl, gl.VERTEX_SHADER, VERT_SRC);
-    const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
+    const vs = compile(gl, gl.VERTEX_SHADER, BACKDROP_VERT_SRC);
+    const fs = compile(gl, gl.FRAGMENT_SHADER, BACKDROP_FRAG_SRC);
     if (!vs || !fs) {
       if (vs) gl.deleteShader(vs);
       if (fs) gl.deleteShader(fs);

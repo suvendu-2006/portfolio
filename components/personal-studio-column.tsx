@@ -514,8 +514,12 @@ function SectionHeadingRow({
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
-    const url = `${window.location.origin}${window.location.pathname}#${headingId}`;
-    window.history.replaceState(null, "", `#${headingId}`);
+    const url = `${window.location.origin}${window.location.pathname}${window.location.search}#${headingId}`;
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${window.location.search}#${headingId}`
+    );
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(url).catch(() => {});
     }
@@ -525,12 +529,17 @@ function SectionHeadingRow({
 
   return (
     <div className="group/heading flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-      <div className="relative flex min-w-0 items-start gap-2">
+      <div className="relative flex min-w-0 items-baseline gap-2">
+        <h2 className="min-w-0 tracking-[-0.01em]">{heading}</h2>
         <button
           type="button"
           onClick={handleCopy}
           aria-label={`Copy link to ${heading}`}
-          className="peer mt-[0.25em] inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-45 transition-opacity hover:opacity-100 focus-visible:opacity-100 sm:-ml-7"
+          className={`peer inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-opacity duration-150 focus-visible:opacity-100 sm:absolute sm:-left-7 sm:top-[0.12em] ${
+            copied
+              ? "opacity-100"
+              : "opacity-0 group-hover/heading:opacity-65 hover:!opacity-100"
+          }`}
         >
           {copied ? (
             <svg
@@ -563,16 +572,19 @@ function SectionHeadingRow({
         </button>
         <span
           role="tooltip"
-          className="pointer-events-none absolute -top-8 left-0 z-20 max-w-[calc(100vw-3rem)] whitespace-nowrap rounded-md bg-[#1f1f1f] px-2.5 py-1 font-body text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-150 peer-hover:opacity-100 peer-focus-visible:opacity-100 sm:-left-7"
+          className={`pointer-events-none absolute -top-8 left-0 z-20 max-w-[calc(100vw-3rem)] whitespace-nowrap rounded-md bg-[#1f1f1f] px-2.5 py-1 font-body text-[11px] font-medium text-white shadow-md transition-opacity duration-150 sm:-left-7 ${
+            copied
+              ? "opacity-100"
+              : "opacity-0 peer-hover:opacity-100 peer-focus-visible:opacity-100"
+          }`}
         >
           {copied ? "Copied link!" : "Copy link to this section"}
         </span>
-        <h2 className="min-w-0 tracking-[-0.01em]">{heading}</h2>
       </div>
 
       <span
         suppressHydrationWarning
-        className="shrink-0 pl-8 text-[0.76em] font-normal tracking-normal opacity-60 sm:pl-0 sm:text-[0.8em]"
+        className="shrink-0 text-[0.76em] font-normal tracking-normal opacity-60 sm:text-[0.8em]"
       >
         {formatEditedAgo(editedAt)}
       </span>
@@ -935,22 +947,16 @@ function PresenceLinksList({
             href={item.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="group -mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-current/[0.06]"
+            className="group -mx-2 inline-flex min-w-0 items-baseline gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-current/[0.06]"
           >
-            <span className="flex min-w-0 items-baseline gap-2">
-              <span className="font-medium">{item.label}</span>
-              {item.handle && (
-                <span className="truncate text-[0.84em] opacity-65">
-                  {item.handle}
-                </span>
-              )}
+            <span className="font-medium underline decoration-current/30 underline-offset-4 transition-colors group-hover:decoration-current">
+              {item.label}
             </span>
-            <span
-              aria-hidden="true"
-              className="shrink-0 text-sm opacity-45 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-100"
-            >
-              ↗
-            </span>
+            {item.handle && (
+              <span className="truncate text-[0.84em] opacity-65">
+                {item.handle}
+              </span>
+            )}
           </a>
         </li>
       ))}

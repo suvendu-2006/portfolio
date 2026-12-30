@@ -13,14 +13,14 @@ export function Skills() {
       <div className="mx-auto mt-14 max-w-content px-5 sm:mt-20 sm:px-8">
         <div className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
           <Reveal>
-            <p className="mb-3 text-xs font-medium uppercase tracking-[0.22em] text-accent">
+            <p className="editorial-kicker mb-3.5">
               <Scramble text="02 · Skills" />
             </p>
-            <h2 className="text-balance font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+            <h2 className="editorial-heading text-balance">
               <MaskReveal delay={0.08}>
                 <InkFill>
                   What I actually{" "}
-                  <span className="relative inline-block font-serif font-medium text-accent">
+                  <span className="relative inline-block text-accent">
                     use
                     <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.5} />
                   </span>

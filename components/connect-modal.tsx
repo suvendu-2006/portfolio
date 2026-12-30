@@ -151,10 +151,11 @@ function buildSlots(ymd: string, tz: string, hour12: boolean) {
 
 export function ConnectWithMe() {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [visitorTz, setVisitorTz] = useState(IST_TZ);
   const reduced = useReducedMotion();
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  const visitorTz = typeof window !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : IST_TZ;
   const allowed = allowedWeekdays(booking.hours.days);
 
   const now = new Date();
@@ -179,6 +180,13 @@ export function ConnectWithMe() {
   // no session persistence — the connect ritual replays from scratch
   // on every visit, exactly as designed
   useEffect(() => {
+    setMounted(true);
+    try {
+      const resolved = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (resolved) setVisitorTz(resolved);
+    } catch {
+      /* keep default IST_TZ */
+    }
     return () => {
       if (connectTimer.current) window.clearTimeout(connectTimer.current);
     };
@@ -398,7 +406,7 @@ export function ConnectWithMe() {
       </div>
 
       {/* portal to <body>: framer-transformed ancestors would trap position:fixed */}
-      {typeof document !== "undefined"
+      {mounted
         ? createPortal(
             <AnimatePresence>
               {open ? (

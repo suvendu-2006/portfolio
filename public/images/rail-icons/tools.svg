@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" shape-rendering="geometricPrecision">
+  <defs>
+    <linearGradient id="tb" x1="6" y1="16" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c27038"/>
+      <stop offset="55%" stop-color="#8c471e"/>
+      <stop offset="100%" stop-color="#57290f"/>
+    </linearGradient>
+    <linearGradient id="tf" x1="6" y1="15" x2="42" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d88547"/>
+      <stop offset="60%" stop-color="#9c5123"/>
+      <stop offset="100%" stop-color="#6b3413"/>
+    </linearGradient>
+    <linearGradient id="tbr" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff0b0"/>
+      <stop offset="50%" stop-color="#d49c37"/>
+      <stop offset="100%" stop-color="#825614"/>
+    </linearGradient>
+  </defs>
+  <!-- Handle -->
+  <path d="M16.5 17.5 V12.5 C16.5 9.8 19.2 8.2 24 8.2 C28.8 8.2 31.5 9.8 31.5 12.5 V17.5" fill="none" stroke="#5b2c12" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M16.5 17.5 V12.5 C16.5 9.8 19.2 8.2 24 8.2 C28.8 8.2 31.5 9.8 31.5 12.5 V17.5" fill="none" stroke="#c87840" stroke-width="2" stroke-linecap="round"/>
+  <!-- Steel caliper peeking out -->
+  <g transform="rotate(24 35 16)">
+    <circle cx="35" cy="7.5" r="2.2" fill="url(#tbr)" stroke="#5c3d10" stroke-width="0.7"/>
+    <path d="M33.6 9 L30.2 21.5" stroke="#d9e3ed" stroke-width="2.3" stroke-linecap="round"/>
+    <path d="M36.4 9 L39.8 21.5" stroke="#b0becd" stroke-width="2.3" stroke-linecap="round"/>
+  </g>
+  <!-- Satchel body -->
+  <rect x="5" y="16.5" width="38" height="25.5" rx="4.2" fill="url(#tb)" stroke="#3e1b08" stroke-width="1.2"/>
+  <!-- Curved leather flap -->
+  <path d="M5 20.5 C5 17.8 7 16 9.8 16 H38.2 C41 16 43 17.8 43 20.5 V26.2 C43 29.5 40.5 31 37 31 H11 C7.5 31 5 29.5 5 26.2 Z" fill="url(#tf)" stroke="#3e1b08" stroke-width="1.1"/>
+  <!-- Twin straps & bright brass buckles -->
+  <rect x="12.5" y="25.5" width="5.8" height="10.8" rx="1.4" fill="#633012" stroke="#3e1b08" stroke-width="0.9"/>
+  <rect x="11.6" y="29" width="7.6" height="5.2" rx="1.1" fill="url(#tbr)" stroke="#5c3d10" stroke-width="0.9"/>
+  <rect x="29.7" y="25.5" width="5.8" height="10.8" rx="1.4" fill="#633012" stroke="#3e1b08" stroke-width="0.9"/>
+  <rect x="28.8" y="29" width="7.6" height="5.2" rx="1.1" fill="url(#tbr)" stroke="#5c3d10" stroke-width="0.9"/>
+  <!-- Top leather highlight -->
+  <line x1="10" y1="18.2" x2="38" y2="18.2" stroke="#f2ba88" stroke-width="1.2" stroke-linecap="round" opacity="0.5"/>
+</svg>

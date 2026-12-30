@@ -75,7 +75,7 @@ export function Projects() {
           <MaskReveal delay={0.08}>
             <InkFill>
               Things I&rsquo;ve{" "}
-              <span className="relative inline-block font-serif font-medium italic text-accent">
+              <span className="relative inline-block text-accent">
                 shipped
                 <DrawLine className="bottom-[-6px] h-[2px] bg-accent/70" delay={0.5} />
               </span>

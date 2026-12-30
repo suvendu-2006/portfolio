@@ -77,6 +77,19 @@ body {
 
 /* mobile hardening: no 300ms tap delay / double-tap zoom on controls;
    modals keep their scroll contained instead of rubber-banding the page */
+@media (max-width: 767px) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+  /* Prevent iOS Safari auto-zoom when tapping inputs, textareas, or selects */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
 a,
 button,
 input,
@@ -356,93 +369,91 @@ main > section {
   opacity: 1;
 }
 
-/* ghost numerals on project cards — outlined, fill mint on hover */
+/* project card index numbers — solid translucent numerals without stroke overlap seams */
 .ghost-index {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 800;
   line-height: 1;
-  color: transparent;
-  -webkit-text-stroke: 1px rgb(var(--soft) / 0.55);
-  transition: color 0.4s ease, -webkit-text-stroke-color 0.4s ease;
+  color: rgb(var(--soft) / 0.52);
+  -webkit-text-stroke: 0;
+  transition: color 0.35s ease;
 }
 .group:hover .ghost-index {
   color: rgb(var(--accent));
-  -webkit-text-stroke-color: transparent;
 }
 
-/* ink-fill text — outlined text inks itself solid while scrolling in;
-   --ink-fill (0→1) is driven by components/ink-fill.tsx + footer-wordmark */
+/* ink-fill text — solid crisp ink so variable fonts never show hollow or overlapping stroke seams */
 .ink-fill {
-  color: transparent;
-  -webkit-text-stroke: 1.25px rgb(var(--ink) / 0.8);
-  background-image: linear-gradient(rgb(var(--ink)), rgb(var(--ink)));
-  background-repeat: no-repeat;
-  background-size: calc(var(--ink-fill, 1) * 100%) 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
+  color: rgb(var(--ink));
+  -webkit-text-stroke: 0;
+  background-image: none;
 }
-/* the accent serif word keeps its mint fill — never outline it */
 .ink-fill .text-accent {
+  color: rgb(var(--accent));
   -webkit-text-stroke: 0;
 }
-@media (prefers-reduced-motion: reduce) {
-  .ink-fill {
-    --ink-fill: 1;
-  }
-}
 
-/* giant outlined footer wordmark */
+/* giant footer wordmark — opaque clip mask + element opacity prevents double-alpha seams in E/D */
 .wordmark {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 800;
-  line-height: 0.82;
-  letter-spacing: -0.02em;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
   color: transparent;
-  -webkit-text-stroke: 1px rgb(var(--soft) / 0.4);
+  opacity: 0.2;
+  -webkit-text-stroke: 0;
   user-select: none;
-  /* hover: a mint fill sweeps through the letters */
+  /* hover: a mint band sweeps smoothly across all letters while keeping full fill */
+  background-color: rgb(var(--ink));
   background-image: linear-gradient(
     110deg,
-    rgb(var(--accent) / 0.85) 0%,
-    rgb(var(--accent) / 0.85) 38%,
-    transparent 62%
+    rgb(var(--ink)) 0%,
+    rgb(var(--ink)) 32%,
+    rgb(var(--accent)) 46%,
+    rgb(var(--accent)) 54%,
+    rgb(var(--ink)) 68%,
+    rgb(var(--ink)) 100%
   );
-  background-size: 260% 100%;
-  background-position: 130% 0;
+  background-size: 300% 100%;
+  background-position: 100% 0;
   background-repeat: no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
-  transition: background-position 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    background-position 1.1s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.45s ease;
 }
 .wordmark:hover {
-  background-position: -30% 0;
+  background-position: 0% 0;
+  opacity: 0.88;
 }
 
 /* Upgrade 4 — Cursor-lit interactive wordmark spotlight */
 .wordmark-interactive {
   position: relative;
   display: inline-block;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 800;
-  line-height: 0.84;
+  line-height: 0.9;
   letter-spacing: -0.04em;
   color: transparent;
-  -webkit-text-stroke: 1.15px rgb(var(--soft) / 0.34);
+  opacity: 0.88;
+  -webkit-text-stroke: 0;
   user-select: none;
   background-image: radial-gradient(
     260px circle at var(--wx, 50%) var(--wy, 50%),
     rgb(var(--accent)) 0%,
-    rgb(var(--ink) / 0.85) 36%,
-    transparent 74%
+    rgb(var(--ink)) 36%,
+    rgb(var(--line)) 74%
   );
   background-repeat: no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
-  transition: -webkit-text-stroke-color 0.35s ease;
+  transition: opacity 0.35s ease;
 }
 
 .wordmark-interactive:hover {
-  -webkit-text-stroke-color: rgb(var(--accent) / 0.55);
+  opacity: 1;
 }
 
 @media (hover: none), (prefers-reduced-motion: reduce) {
@@ -1387,8 +1398,7 @@ html[data-studio-mode="studio"][data-studio-active="true"] .sky {
 }
 
 html[data-studio-mode="studio"][data-studio-column="hide"] #main,
-html[data-studio-mode="studio"][data-studio-column="hide"] main ~ footer,
-html[data-studio-mode="studio"][data-studio-column="hide"] .studio-music-shell {
+html[data-studio-mode="studio"][data-studio-column="hide"] main ~ footer {
   opacity: 0;
   pointer-events: none;
   transform: scale(0.985);
@@ -1396,8 +1406,7 @@ html[data-studio-mode="studio"][data-studio-column="hide"] .studio-music-shell {
 
 /* Mode 2 Centered Frosted Glass Editorial Reading Column (White default, user-customizable) */
 html[data-studio-mode="studio"] #main,
-html[data-studio-mode="studio"] main ~ footer,
-html[data-studio-mode="studio"] .studio-music-shell {
+html[data-studio-mode="studio"] main ~ footer {
   --bg: 255 255 255;
   --panel: 245 245 247;
   --ink: 22 22 26;
@@ -1424,8 +1433,7 @@ html[data-studio-mode="studio"] .studio-music-shell {
 }
 
 html[data-studio-mode="studio"][data-studio-col-dark="true"] #main,
-html[data-studio-mode="studio"][data-studio-col-dark="true"] main ~ footer,
-html[data-studio-mode="studio"][data-studio-col-dark="true"] .studio-music-shell {
+html[data-studio-mode="studio"][data-studio-col-dark="true"] main ~ footer {
   --bg: 14 16 22;
   --panel: 22 25 34;
   --ink: 250 250 253;
@@ -1439,8 +1447,8 @@ html[data-studio-mode="studio"][data-studio-col-dark="true"] .studio-music-shell
     0 0 var(--studio-sheet-edge, 0px) calc(var(--studio-sheet-edge, 0px) * 0.45) rgb(var(--studio-custom-bg, 14 16 22) / calc(var(--studio-sheet-alpha, 0.76) * 0.65));
 }
 
-html[data-studio-mode="studio"] article[aria-label="Personal Life Journal"] {
-  font-family: var(--studio-reading-font, var(--font-journal), Georgia, serif);
+html[data-studio-mode="studio"]:not([data-studio-space="more:dark"]):not([data-studio-space="more:sex-education"]) article[aria-label="Personal Life Journal"] {
+  font-family: var(--studio-reading-font, var(--font-spectral), Georgia, serif);
   font-size: var(--studio-body-size, 17px);
   font-weight: var(--studio-body-weight, 400);
   font-style: var(--studio-body-style, normal);
@@ -1448,6 +1456,21 @@ html[data-studio-mode="studio"] article[aria-label="Personal Life Journal"] {
   line-height: var(--studio-body-lh, 1.76);
   letter-spacing: var(--studio-body-ls, 0em);
   color: rgb(var(--studio-custom-ink, var(--ink)));
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
+  text-rendering: optimizeLegibility;
+}
+
+html[data-studio-mode="studio"][data-studio-space="more:dark"] article[aria-label="Personal Life Journal"],
+html[data-studio-mode="studio"][data-studio-space="more:sex-education"] article[aria-label="Personal Life Journal"] {
+  font-family: var(--font-plus-jakarta), var(--font-dm-sans), "Helvetica Neue", Helvetica, Arial, sans-serif !important;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+  color: #ffffff;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 html[data-studio-mode="studio"] article[aria-label="Personal Life Journal"] .studio-journal-body {
@@ -1455,7 +1478,7 @@ html[data-studio-mode="studio"] article[aria-label="Personal Life Journal"] .stu
   line-height: var(--studio-body-lh, 1.76);
 }
 
-html[data-studio-mode="studio"] article[aria-label="Personal Life Journal"] h2 {
+html[data-studio-mode="studio"]:not([data-studio-space="playground"]):not([data-studio-space^="playground:"]):not([data-studio-space="more:dark"]):not([data-studio-space="more:sex-education"]) article[aria-label="Personal Life Journal"] h2 {
   font-size: var(--studio-head-size, 21px);
   font-weight: var(--studio-head-weight, 600);
   filter: blur(var(--studio-head-distress, 0px));
@@ -1464,9 +1487,27 @@ html[data-studio-mode="studio"] article[aria-label="Personal Life Journal"] h2 {
 }
 
 @media (max-width: 639px) {
-  html[data-studio-mode="studio"] article[aria-label="Personal Life Journal"] h2 {
+  html[data-studio-mode="studio"]:not([data-studio-space="playground"]):not([data-studio-space^="playground:"]):not([data-studio-space="more:dark"]):not([data-studio-space="more:sex-education"]) article[aria-label="Personal Life Journal"] h2 {
     font-size: min(var(--studio-head-size, 21px), 8.2vw);
   }
+}
+
+html[data-studio-mode="studio"][data-studio-space="playground"] article[aria-label="Personal Life Journal"],
+html[data-studio-mode="studio"][data-studio-space^="playground:"] article[aria-label="Personal Life Journal"] {
+  font-family: "Hoefler Text", Georgia, "Iowan Old Style", "Times New Roman", serif !important;
+  font-weight: 400 !important;
+  color: #3d372b !important;
+}
+html[data-studio-mode="studio"][data-studio-space="playground"] article[aria-label="Personal Life Journal"] h1,
+html[data-studio-mode="studio"][data-studio-space="playground"] article[aria-label="Personal Life Journal"] h2,
+html[data-studio-mode="studio"][data-studio-space="playground"] article[aria-label="Personal Life Journal"] h3,
+html[data-studio-mode="studio"][data-studio-space^="playground:"] article[aria-label="Personal Life Journal"] h1,
+html[data-studio-mode="studio"][data-studio-space^="playground:"] article[aria-label="Personal Life Journal"] h2,
+html[data-studio-mode="studio"][data-studio-space^="playground:"] article[aria-label="Personal Life Journal"] h3 {
+  font-family: "Hoefler Text", Georgia, "Iowan Old Style", "Times New Roman", serif !important;
+  font-weight: 400 !important;
+  color: #3d372b !important;
+  filter: none !important;
 }
 
 html[data-studio-mode="studio"] #main {
@@ -1483,8 +1524,11 @@ html[data-studio-mode="studio"] main ~ footer {
 
 @media (max-width: 767px) {
   html[data-studio-mode="studio"] #main,
-  html[data-studio-mode="studio"] main ~ footer,
-  html[data-studio-mode="studio"] .studio-music-shell {
+  html[data-studio-mode="studio"] main ~ footer {
+    width: calc(100% - 1rem);
+    max-width: calc(100vw - 1rem);
+    overflow-x: clip;
+    transition: opacity 0.24s ease, transform 0.24s ease, background-color 0.2s ease, color 0.2s ease;
     backdrop-filter: blur(min(var(--studio-sheet-blur, 14px), 8px)) saturate(118%);
     -webkit-backdrop-filter: blur(min(var(--studio-sheet-blur, 14px), 8px)) saturate(118%);
   }
@@ -1495,22 +1539,17 @@ html[data-studio-mode="studio"] main ~ footer {
   html[data-studio-mode="studio"][data-studio-space="home"] #main {
     margin-top: clamp(380px, calc(100dvh - 216px), 700px);
   }
-  html[data-studio-mode="studio"] main ~ footer,
-  html[data-studio-mode="studio"] .studio-music-shell footer {
-    margin-bottom: 4.75rem;
+  html[data-studio-mode="studio"] main ~ footer {
+    margin-bottom: max(5.25rem, calc(env(safe-area-inset-bottom) + 4.75rem));
   }
   html[data-studio-mode="studio"] .studio-music-shell {
-    margin-top: 0.625rem;
-    margin-bottom: 4.75rem;
-    border-radius: 20px;
-    overflow: hidden;
+    padding-bottom: max(5.25rem, calc(env(safe-area-inset-bottom) + 4.5rem));
   }
 }
 
 @media (min-width: 768px) and (max-width: 1119px) {
   html[data-studio-mode="studio"] #main,
-  html[data-studio-mode="studio"] main ~ footer,
-  html[data-studio-mode="studio"] .studio-music-shell {
+  html[data-studio-mode="studio"] main ~ footer {
     width: min(var(--studio-col-w, 40rem), calc(100vw - 164px));
     margin-left: calc(
       108px + max(0px, (100vw - 164px - min(var(--studio-col-w, 40rem), calc(100vw - 164px))) / 2)
@@ -1521,8 +1560,7 @@ html[data-studio-mode="studio"] main ~ footer {
 
 @media (min-width: 1120px) {
   html[data-studio-mode="studio"][data-studio-panel="open"] #main,
-  html[data-studio-mode="studio"][data-studio-panel="open"] main ~ footer,
-  html[data-studio-mode="studio"][data-studio-panel="open"] .studio-music-shell {
+  html[data-studio-mode="studio"][data-studio-panel="open"] main ~ footer {
     width: min(var(--studio-col-w, 40rem), calc(100vw - 440px));
     margin-left: calc(
       108px + max(0px, (100vw - 440px - min(var(--studio-col-w, 40rem), calc(100vw - 440px))) / 2)
@@ -1531,8 +1569,7 @@ html[data-studio-mode="studio"] main ~ footer {
   }
 
   html[data-studio-mode="studio"][data-studio-panel="closed"] #main,
-  html[data-studio-mode="studio"][data-studio-panel="closed"] main ~ footer,
-  html[data-studio-mode="studio"][data-studio-panel="closed"] .studio-music-shell {
+  html[data-studio-mode="studio"][data-studio-panel="closed"] main ~ footer {
     width: min(var(--studio-col-w, 40rem), calc(100vw - 164px));
     margin-left: calc(
       108px + max(0px, (100vw - 164px - min(var(--studio-col-w, 40rem), calc(100vw - 164px))) / 2)
@@ -1541,12 +1578,142 @@ html[data-studio-mode="studio"] main ~ footer {
   }
 }
 
-/* Art Gallery Space fills the entire viewport cleanly with only the far-left 48px rail */
-html[data-studio-mode="studio"][data-studio-space="art"] #main {
+/* Mode 2 /music page: clean full-width paper canvas right of the 48px rail, zero wallpaper/panel residue, exact Mode 2 fonts */
+html[data-studio-mode="studio"][data-studio-page="music"] {
+  --bg: 255 255 255;
+  --panel: 245 245 247;
+  --ink: 24 24 27;
+  --soft: 63 63 70;
+  --muted: 113 113 122;
+  --line: 228 228 231;
+}
+html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-page="music"] {
+  --bg: 14 16 22;
+  --panel: 22 25 34;
+  --ink: 250 250 253;
+  --soft: 192 197 210;
+  --muted: 142 148 162;
+  --line: 44 48 60;
+}
+html[data-studio-mode="studio"][data-studio-page="music"] body {
+  background-color: rgb(var(--studio-custom-bg, 255 255 255));
+}
+html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-page="music"] body {
+  background-color: rgb(var(--studio-custom-bg, 14 16 22));
+}
+html[data-studio-mode="studio"][data-studio-page="music"] .season-root,
+html[data-studio-mode="studio"][data-studio-page="music"] .studio-backdrop-canvas,
+html[data-studio-mode="studio"][data-studio-page="music"] .studio-graded-media,
+html[data-studio-mode="studio"][data-studio-page="music"] .studio-scroll-scrim {
+  opacity: 0 !important;
+  display: none !important;
+}
+html[data-studio-mode="studio"] .studio-music-shell {
+  min-height: 100vh;
   width: 100%;
+  margin: 0;
+  background: rgb(var(--studio-custom-bg, 255 255 255));
+  color: rgb(var(--studio-custom-ink, 24 24 27));
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-studio-mode="studio"][data-studio-col-dark="true"] .studio-music-shell {
+  background: rgb(var(--studio-custom-bg, 14 16 22));
+  color: rgb(var(--studio-custom-ink, 250 250 253));
+}
+@media (min-width: 768px) {
+  html[data-studio-mode="studio"] .studio-music-shell {
+    width: calc(100% - 48px);
+    margin-left: 48px;
+    margin-right: 0;
+  }
+}
+html[data-studio-mode="studio"] .studio-music-shell .max-w-content {
+  max-width: 980px;
+  padding-inline: clamp(1.25rem, 4vw, 2.75rem);
+}
+html[data-studio-mode="studio"] .studio-music-shell header {
+  background: rgb(var(--bg) / 0.88);
+  border-color: rgb(var(--line) / 0.7);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+html[data-studio-mode="studio"] .studio-music-shell section[aria-label="Introduction"] {
+  min-height: 0;
+  overflow: visible;
+  padding-top: clamp(2.5rem, 5vw, 4.25rem);
+  padding-bottom: clamp(2.5rem, 5vw, 4rem);
+}
+html[data-studio-mode="studio"] .studio-music-shell .studio-music-font,
+html[data-studio-mode="studio"] .studio-music-shell,
+.studio-music-font {
+  font-family: var(--studio-reading-font, var(--font-spectral), Georgia, serif);
+  -webkit-font-smoothing: subpixel-antialiased;
+  text-rendering: optimizeLegibility;
+}
+html[data-studio-mode="studio"] .studio-music-shell :is(h1, h2, h3, .font-display, .font-serif, .editorial-heading),
+.studio-music-font :is(h1, h2, h3, .font-display, .font-serif, .editorial-heading) {
+  font-family: var(--studio-reading-font, var(--font-spectral), Georgia, serif);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+html[data-studio-mode="studio"] .studio-music-shell h1 {
+  font-size: clamp(2.25rem, 4.8vw, 3.6rem);
+  line-height: 1.05;
+}
+html[data-studio-mode="studio"] .studio-music-shell .editorial-heading {
+  font-size: clamp(1.75rem, 3.2vw, 2.35rem);
+  line-height: 1.12;
+}
+html[data-studio-mode="studio"] .studio-music-shell :is(h1, h2, h3) span.italic {
+  font-weight: 400;
+  font-style: italic;
+}
+html[data-studio-mode="studio"] .studio-music-shell footer.border-t {
+  flex-direction: row;
+  padding-block: 2rem;
+}
+
+/* All non-Home Mode 2 spaces ("Study", "Writing", "Art", "Podcasts", "Tools", etc.)
+   render on a unified pure white (or col-dark) canvas edge-to-edge with zero painting/snow sides */
+html[data-studio-mode="studio"]:not([data-studio-space="home"]) {
+  --bg: 255 255 255;
+  --panel: 244 244 247;
+  --ink: 24 24 27;
+  --soft: 63 63 70;
+  --muted: 113 113 122;
+  --line: 228 228 231;
+}
+html[data-studio-mode="studio"][data-studio-col-dark="true"]:not([data-studio-space="home"]) {
+  --bg: 14 16 22;
+  --panel: 22 25 34;
+  --ink: 250 250 253;
+  --soft: 192 197 210;
+  --muted: 142 148 162;
+  --line: 44 48 60;
+}
+html[data-studio-mode="studio"]:not([data-studio-space="home"]) body {
+  background-color: rgb(var(--studio-custom-bg, 255 255 255));
+}
+html[data-studio-mode="studio"][data-studio-col-dark="true"]:not([data-studio-space="home"]) body {
+  background-color: rgb(var(--studio-custom-bg, 14 16 22));
+}
+html[data-studio-mode="studio"]:not([data-studio-space="home"]) .season-root,
+html[data-studio-mode="studio"]:not([data-studio-space="home"]) .studio-backdrop-canvas,
+html[data-studio-mode="studio"]:not([data-studio-space="home"]) .studio-graded-media,
+html[data-studio-mode="studio"]:not([data-studio-space="home"]) .studio-scroll-scrim {
+  opacity: 0 !important;
+  display: none !important;
+}
+
+html[data-studio-mode="studio"]:not([data-studio-space="home"]) #main {
+  width: 100%;
+  max-width: 100%;
   min-height: 100dvh;
   margin: 0;
-  padding-bottom: 4.75rem;
+  padding-bottom: max(5.75rem, calc(env(safe-area-inset-bottom) + 4.75rem));
   border-inline: 0;
   border-radius: 0;
   box-shadow: none;
@@ -1554,19 +1721,96 @@ html[data-studio-mode="studio"][data-studio-space="art"] #main {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-space="art"] #main {
+html[data-studio-mode="studio"][data-studio-col-dark="true"]:not([data-studio-space="home"]) #main {
   background: rgb(var(--studio-custom-bg, 14 16 22));
 }
+
+/* All non-Home Mode 2 spaces hide the right customization strip & panel, filling everything right of the 48px rail */
 @media (min-width: 768px) {
-  html[data-studio-mode="studio"][data-studio-space="art"] #main,
-  html[data-studio-mode="studio"][data-studio-space="art"][data-studio-panel="open"] #main,
-  html[data-studio-mode="studio"][data-studio-space="art"][data-studio-panel="closed"] #main {
+  html[data-studio-mode="studio"]:not([data-studio-space="home"]) #main,
+  html[data-studio-mode="studio"]:not([data-studio-space="home"])[data-studio-panel="open"] #main,
+  html[data-studio-mode="studio"]:not([data-studio-space="home"])[data-studio-panel="closed"] #main {
     width: calc(100% - 48px);
     min-height: 100vh;
     margin-left: 48px;
     margin-right: 0;
     padding-bottom: 0;
   }
+}
+
+html[data-studio-mode="studio"][data-studio-space="more:dark"],
+html[data-studio-mode="studio"][data-studio-space="more:sex-education"] {
+  --bg: 20 20 20;
+  --panel: 28 28 28;
+  --ink: 255 255 255;
+  --soft: 196 196 196;
+  --muted: 140 140 140;
+  --line: 42 42 42;
+}
+html[data-studio-mode="studio"][data-studio-space="more:dark"] body,
+html[data-studio-mode="studio"][data-studio-space="more:sex-education"] body,
+html[data-studio-mode="studio"][data-studio-space="more:dark"] #main,
+html[data-studio-mode="studio"][data-studio-space="more:sex-education"] #main {
+  background: #141414 !important;
+}
+
+/* Tools & Public Thinking always sit on a constant pure white canvas (#FFFFFF) — zero flash, zero custom-bg bleed */
+html[data-studio-mode="studio"][data-studio-space="tools"],
+html[data-studio-mode="studio"][data-studio-space^="tools:"],
+html[data-studio-mode="studio"][data-studio-space="public-thinking"],
+html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-space="tools"],
+html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-space^="tools:"],
+html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-space="public-thinking"] {
+  --bg: 255 255 255;
+  --panel: 247 247 248;
+  --ink: 24 24 27;
+  --soft: 63 63 70;
+  --muted: 113 113 122;
+  --line: 228 228 231;
+  --studio-custom-bg: 255 255 255 !important;
+  --studio-custom-ink: 24 24 27 !important;
+  background: #ffffff !important;
+  color: #18181b !important;
+}
+html[data-studio-mode="studio"][data-studio-space="tools"] body,
+html[data-studio-mode="studio"][data-studio-space^="tools:"] body,
+html[data-studio-mode="studio"][data-studio-space="public-thinking"] body,
+html[data-studio-mode="studio"][data-studio-space="tools"] #main,
+html[data-studio-mode="studio"][data-studio-space^="tools:"] #main,
+html[data-studio-mode="studio"][data-studio-space="public-thinking"] #main,
+html[data-studio-mode="studio"][data-studio-space="public-thinking"] main ~ footer,
+html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-space="tools"] body,
+html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-space^="tools:"] body,
+html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-space="public-thinking"] body,
+html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-space="tools"] #main,
+html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-space^="tools:"] #main,
+html[data-studio-mode="studio"][data-studio-col-dark="true"][data-studio-space="public-thinking"] #main {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #18181b !important;
+  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1), margin-left 0.32s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+html[data-studio-mode="studio"][data-studio-space="tools"] .season-root,
+html[data-studio-mode="studio"][data-studio-space^="tools:"] .season-root,
+html[data-studio-mode="studio"][data-studio-space="public-thinking"] .season-root,
+html[data-studio-mode="studio"][data-studio-space="tools"] .studio-backdrop-canvas,
+html[data-studio-mode="studio"][data-studio-space^="tools:"] .studio-backdrop-canvas,
+html[data-studio-mode="studio"][data-studio-space="public-thinking"] .studio-backdrop-canvas,
+html[data-studio-mode="studio"][data-studio-space="tools"] .studio-scroll-scrim,
+html[data-studio-mode="studio"][data-studio-space^="tools:"] .studio-scroll-scrim,
+html[data-studio-mode="studio"][data-studio-space="public-thinking"] .studio-scroll-scrim,
+html[data-studio-mode="studio"][data-studio-space="tools"] .grain,
+html[data-studio-mode="studio"][data-studio-space^="tools:"] .grain,
+html[data-studio-mode="studio"][data-studio-space="public-thinking"] .grain {
+  opacity: 0 !important;
+  display: none !important;
+}
+html[data-studio-mode="studio"][data-studio-space="tools"] article[aria-label="Personal Life Journal"],
+html[data-studio-mode="studio"][data-studio-space^="tools:"] article[aria-label="Personal Life Journal"],
+html[data-studio-mode="studio"][data-studio-space="public-thinking"] article[aria-label="Personal Life Journal"] {
+  background: #ffffff !important;
+  color: #18181b !important;
 }
 
 /* Keep sections & cards harmonious inside the Frosted Reading Column */
@@ -1580,12 +1824,6 @@ html[data-studio-mode="studio"] section[aria-label="Key numbers"] {
   background: transparent !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-}
-
-html[data-studio-mode="studio"] .studio-music-shell header {
-  background: rgb(var(--bg) / 0.45);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
 }
 
 html[data-studio-mode="studio"] .editorial-surface {
@@ -1668,8 +1906,7 @@ html[data-studio-mode="studio"] .editorial-heading {
 html[data-studio-mode="studio"] #projects .grid,
 html[data-studio-mode="studio"] #skills .grid,
 html[data-studio-mode="studio"] #about .grid,
-html[data-studio-mode="studio"] #contact .grid,
-html[data-studio-mode="studio"] .studio-music-shell main section > div > .grid {
+html[data-studio-mode="studio"] #contact .grid {
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
 }
@@ -1708,6 +1945,7 @@ html[data-studio-mode="studio"] #constellation .min-h-\[380px\] {
 html[data-studio-mode="studio"] footer {
   padding-bottom: 1.25rem;
 }
+html[data-studio-mode="studio"] footer .wordmark,
 html[data-studio-mode="studio"] footer .wordmark-interactive {
   font-size: clamp(2.4rem, 7.6vw, 4.75rem);
   line-height: 0.94;
@@ -1741,6 +1979,61 @@ html[data-studio-mode="studio"] .editorial-surface {
   -webkit-backdrop-filter: none;
 }
 
+/* Smooth curve underline that matches the exact width of left-sidebar shelf headings */
+.study-curve-subheading {
+  display: inline;
+  padding-bottom: 5px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='5' viewBox='0 0 20 5'%3E%3Cpath d='M0 2.5 C5 0.6 5 4.4 10 2.5 C15 0.6 15 4.4 20 2.5' fill='none' stroke='%2327272a' stroke-opacity='0.36' stroke-width='1.15' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-position: left 100%;
+  background-size: 20px 5px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+html[data-studio-col-dark="true"] .study-curve-subheading {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='5' viewBox='0 0 20 5'%3E%3Cpath d='M0 2.5 C5 0.6 5 4.4 10 2.5 C15 0.6 15 4.4 20 2.5' fill='none' stroke='%23e4e4e7' stroke-opacity='0.42' stroke-width='1.15' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* Writing workspace harmonious background tint & continuous color-adaptive curvy separator */
+.writing-workspace-surface {
+  background-color: var(--writing-bg-light, #ffffff);
+  transition: background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-studio-col-dark="true"] .writing-workspace-surface {
+  background-color: var(--writing-bg-dark, #0e1016);
+}
+.writing-curvy-vertical {
+  width: 14px;
+  background-color: var(--writing-curve-light, #5b74a6);
+  opacity: 0.58;
+  transition: background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='44' viewBox='0 0 14 44'%3E%3Cpath d='M7 0 C12 11, 2 33, 7 44' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='44' viewBox='0 0 14 44'%3E%3Cpath d='M7 0 C12 11, 2 33, 7 44' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  mask-repeat: repeat-y;
+  -webkit-mask-repeat: repeat-y;
+  mask-size: 14px 44px;
+  -webkit-mask-size: 14px 44px;
+}
+html[data-studio-col-dark="true"] .writing-curvy-vertical {
+  background-color: var(--writing-curve-dark, #7fa1e3);
+}
+.writing-curvy-horizontal {
+  height: 12px;
+  width: 100%;
+  background-color: var(--writing-curve-light, #5b74a6);
+  opacity: 0.58;
+  transition: background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='12' viewBox='0 0 44 12'%3E%3Cpath d='M0 6 C11 1, 33 11, 44 6' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='12' viewBox='0 0 44 12'%3E%3Cpath d='M0 6 C11 1, 33 11, 44 6' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  mask-repeat: repeat-x;
+  -webkit-mask-repeat: repeat-x;
+  mask-size: 44px 12px;
+  -webkit-mask-size: 44px 12px;
+}
+html[data-studio-col-dark="true"] .writing-curvy-horizontal {
+  background-color: var(--writing-curve-dark, #7fa1e3);
+}
+
 /* Subtle hand-drawn wavy underline matching the reference editorial journal */
 .studio-wavy-underline {
   text-decoration-line: underline;
@@ -1750,15 +2043,28 @@ html[data-studio-mode="studio"] .editorial-surface {
   text-underline-offset: 4px;
 }
 
-/* Keep Mode 2 Studio docks/panels invariant so Dark/Light only toggles the Reading Column */
+/* Mode 2 Studio Chrome: crisp warm museum ivory (#FAF8F4) with high-contrast dark ink,
+   switching cleanly to dark obsidian only when Dark Reading Column or Netflix is active */
 .studio-chrome {
+  --bg: 250 248 244;
+  --panel: 238 234 226;
+  --ink: 17 17 19;
+  --soft: 42 40 36;
+  --muted: 78 74 68;
+  --line: 214 209 199;
+  --accent: 24 24 27;
+}
+
+html[data-studio-col-dark="true"] .studio-chrome,
+html[data-studio-space="more:dark"] .studio-chrome,
+html[data-studio-space="more:sex-education"] .studio-chrome {
   --bg: 15 17 23;
   --panel: 26 29 38;
   --ink: 244 244 246;
-  --soft: 192 197 210;
-  --muted: 138 144 158;
-  --line: 48 52 64;
-  --accent: 95 189 170;
+  --soft: 214 217 226;
+  --muted: 162 167 180;
+  --line: 54 58 72;
+  --accent: 244 244 246;
 }
 
 /* Studio Drawer Range Input — clean invisible overlay backing tactile fill bar */
@@ -1782,4 +2088,74 @@ html[data-studio-mode="studio"] .editorial-surface {
   border: 0;
   background: transparent;
   cursor: ew-resize;
+}
+
+/* Shape of Minds hover tooltips matching global [data-tip] dark pill + arrow */
+.shape-tip-trigger {
+  position: relative;
+}
+.shape-tip-trigger[data-tip]:hover::after,
+.shape-tip-trigger[data-tip]:focus-within::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 240px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #23201b;
+  color: #f6efdd;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+  box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+  z-index: 80;
+}
+.shape-tip-trigger[data-tip]:hover::before,
+.shape-tip-trigger[data-tip]:focus-within::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 3px);
+  transform: translateX(-50%);
+  border-width: 5px 5px 0 5px;
+  border-style: solid;
+  border-color: #23201b transparent transparent transparent;
+  pointer-events: none;
+  z-index: 80;
+}
+.shape-tip-trigger.shape-tip-left[data-tip]:hover::after,
+.shape-tip-trigger.shape-tip-left[data-tip]:focus-within::after {
+  left: auto;
+  right: calc(100% + 10px);
+  bottom: 50%;
+  transform: translateY(50%);
+  max-width: 180px;
+  white-space: nowrap;
+}
+.shape-tip-trigger.shape-tip-left[data-tip]:hover::before,
+.shape-tip-trigger.shape-tip-left[data-tip]:focus-within::before {
+  left: auto;
+  right: calc(100% + 5px);
+  bottom: 50%;
+  transform: translateY(50%);
+  border-width: 5px 0 5px 5px;
+  border-color: transparent transparent transparent #23201b;
+}
+.shape-tip-trigger.shape-tip-start[data-tip]:hover::after,
+.shape-tip-trigger.shape-tip-start[data-tip]:focus-within::after {
+  left: 0;
+  transform: none;
+  text-align: left;
+}
+.shape-tip-trigger.shape-tip-start[data-tip]:hover::before,
+.shape-tip-trigger.shape-tip-start[data-tip]:focus-within::before {
+  left: 18px;
+  transform: none;
 }

@@ -92,7 +92,7 @@ export const projects: Project[] = [
         "Leaflet — interactive GIS constituency mapping",
         "Streamlit forensic workbench",
       ],
-      backend: ["FastAPI", "SQLAlchemy (SQLite WAL / PostgreSQL)"],
+      backend: ["Rust (migrated from Python & FastAPI)", "SQLite WAL / PostgreSQL"],
       ml: [
         "HistGradientBoosting",
         "Isolation Forest",

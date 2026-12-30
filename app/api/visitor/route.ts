@@ -19,7 +19,14 @@ function getRedis(): Redis | null {
     process.env.STORAGE_REST_API_TOKEN ||
     process.env.STORAGE_TOKEN ||
     process.env.REDIS_REST_API_TOKEN;
-  if (!url || !token) return null;
+  if (
+    !url ||
+    !token ||
+    url.includes("[SENSITIVE]") ||
+    token.includes("[SENSITIVE]")
+  ) {
+    return null;
+  }
   return new Redis({ url, token });
 }
 
@@ -53,10 +60,15 @@ export async function GET(req: Request) {
       });
     }
 
-    // Admin reset to make counter strictly real from 0 (protected with secret)
+    // Admin reset to make counter strictly real from 0 (protected by explicit server secrets only)
     if (searchParams.get("reset") === "real") {
-      const secret = searchParams.get("secret");
-      if (secret !== SALT && secret !== process.env.ADMIN_SECRET) {
+      const secret = searchParams.get("secret") || "";
+      const validSecrets = [
+        process.env.ADMIN_SECRET,
+        process.env.ADMIN_PASSWORD,
+        process.env.VISITOR_SALT,
+      ].filter((v): v is string => Boolean(v && v.length >= 6));
+      if (validSecrets.length === 0 || !validSecrets.includes(secret)) {
         return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
       await redis.del("portfolio:unique_visitors");
