@@ -967,6 +967,13 @@ export function SceneStudio() {
 
           <div className={`my-1 h-px w-5 ${isLightRail ? "bg-black/10" : "bg-white/15"}`} aria-hidden="true" />
 
+          {/* Star button shown in left rail on non-Home spaces (where the right strip is hidden) */}
+          {hideRightChrome && (
+            <div className="mb-1">
+              <SiteStarButton variant="rail" tooltipSide="right" />
+            </div>
+          )}
+
           {/* Reading Column White / Dark Toggle */}
           <button
             type="button"

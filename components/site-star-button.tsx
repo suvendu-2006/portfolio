@@ -22,8 +22,10 @@ function broadcast(next: StarState) {
 
 export function SiteStarButton({
   variant = "rail",
+  tooltipSide = "left",
 }: {
   variant?: "rail" | "mobile";
+  tooltipSide?: "left" | "right";
 }) {
   const reduced = useReducedMotion();
   const [state, setState] = useState<StarState>(sharedState);
@@ -170,14 +172,22 @@ export function SiteStarButton({
           />
         </svg>
 
-        {/* Left-anchored tooltip so it never clips past the right edge */}
+        {/* Tooltip anchored inward so it never clips off screen edges */}
         <span
           role="tooltip"
-          className="pointer-events-none absolute right-[calc(100%+10px)] z-[70] hidden whitespace-nowrap rounded-lg border border-white/15 bg-[#1c1c1e]/95 px-2.5 py-1 font-journal text-[12px] font-medium text-white shadow-lg backdrop-blur-md group-hover:block"
+          className={`pointer-events-none absolute z-[70] hidden whitespace-nowrap rounded-lg border border-white/15 bg-[#1c1c1e]/95 px-2.5 py-1 font-journal text-[12px] font-medium text-white shadow-lg backdrop-blur-md group-hover:block ${
+            tooltipSide === "right"
+              ? "left-[calc(100%+10px)]"
+              : "right-[calc(100%+10px)]"
+          }`}
         >
           <span
             aria-hidden="true"
-            className="absolute -right-1.5 top-1/2 -translate-y-1/2 border-y-[4px] border-l-[6px] border-y-transparent border-l-[#1c1c1e]/95"
+            className={`absolute top-1/2 -translate-y-1/2 border-y-[4px] border-y-transparent ${
+              tooltipSide === "right"
+                ? "-left-1.5 border-r-[6px] border-r-[#1c1c1e]/95"
+                : "-right-1.5 border-l-[6px] border-l-[#1c1c1e]/95"
+            }`}
           />
           {state.starred ? "Starred · Thank you!" : "Like this site? Give a star"}
         </span>
