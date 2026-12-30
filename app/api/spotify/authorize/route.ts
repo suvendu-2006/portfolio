@@ -1,6 +1,9 @@
 import crypto from "node:crypto";
 import { getEnvValue, isAdminRequest, isHttpsRequest } from "@/lib/admin-auth";
-import { SPOTIFY_PLAYER_SCOPES } from "@/lib/spotify-player";
+import {
+  SPOTIFY_PLAYER_SCOPES,
+  getSpotifyRedirectUri,
+} from "@/lib/spotify-player";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,8 +24,7 @@ export async function GET(req: Request) {
     );
   }
 
-  const origin = new URL(req.url).origin;
-  const redirectUri = `${origin}/api/spotify/callback`;
+  const redirectUri = getSpotifyRedirectUri(req);
   const state = crypto.randomBytes(16).toString("hex");
 
   const authorizeUrl =

@@ -101,6 +101,7 @@ export async function POST(req: Request) {
     action?: unknown;
     uri?: unknown;
     contextUri?: unknown;
+    offsetUri?: unknown;
     deviceId?: unknown;
     positionMs?: unknown;
     volumePercent?: unknown;
@@ -117,7 +118,12 @@ export async function POST(req: Request) {
   if (action === "play") {
     endpoint = `https://api.spotify.com/v1/me/player/play${deviceQs}`;
     if (typeof body?.contextUri === "string" && body.contextUri) {
-      payload = { context_uri: body.contextUri };
+      payload = {
+        context_uri: body.contextUri,
+        ...(typeof body?.offsetUri === "string" && body.offsetUri
+          ? { offset: { uri: body.offsetUri } }
+          : {}),
+      };
     } else if (typeof body?.uri === "string" && body.uri) {
       payload = { uris: [body.uri] };
     }

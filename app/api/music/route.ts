@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { getValidSpotifyPlayerAuth } from "@/lib/spotify-player";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -168,9 +169,11 @@ function mapTrack(
   };
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const fresh = req.nextUrl.searchParams.get("fresh") === "1";
+  const playerAuth = await getValidSpotifyPlayerAuth();
   const { clientId, clientSecret, refreshToken } = getCreds();
-  if (!clientId || !clientSecret || !refreshToken) {
+  if (!playerAuth && (!clientId || !clientSecret || !refreshToken)) {
     return NextResponse.json(
       {
         ok: true,
@@ -186,13 +189,19 @@ export async function GET() {
     );
   }
 
-  // Gentle 20s server cache to avoid Spotify rate limits when /music is opened repeatedly
-  if (cachedPayload && Date.now() - cachedPayload.at < 20_000) {
+  // Gentle 20s server cache unless `?fresh=1` is requested after a track switch
+  if (!fresh && cachedPayload && Date.now() - cachedPayload.at < 20_000) {
     return NextResponse.json(cachedPayload.data, { headers: NO_CACHE });
   }
 
   try {
-    const token = await getAccessToken(clientId, clientSecret, refreshToken);
+    const token =
+      playerAuth?.accessToken ||
+      (await getAccessToken(
+        clientId as string,
+        clientSecret as string,
+        refreshToken as string,
+      ));
     const headers = { Authorization: `Bearer ${token}` };
 
     const [cpRes, rpRes] = await Promise.all([

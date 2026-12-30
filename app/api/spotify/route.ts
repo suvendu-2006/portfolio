@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { Redis } from "@upstash/redis";
+import { getValidSpotifyPlayerAuth } from "@/lib/spotify-player";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -373,7 +374,10 @@ async function refreshFromUpstream(
     return lastRecentlyPlayed || lastKnownTrack || sharedLast || (await readLastPersistedTrack()) || EMPTY_TRACK;
   }
 
-  let { token, updatedOAuth } = await getAccessToken(clientId, clientSecret, refreshToken);
+  const playerAuth = await getValidSpotifyPlayerAuth().catch(() => null);
+  let { token, updatedOAuth } = playerAuth?.accessToken
+    ? { token: playerAuth.accessToken, updatedOAuth: undefined }
+    : await getAccessToken(clientId, clientSecret, refreshToken);
   const wasPlaying = Boolean(lastKnownTrack?.playing || sharedWasPlaying);
 
   // Query currently-playing (handles both playing & paused tracks/episodes)

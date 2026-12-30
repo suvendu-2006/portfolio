@@ -241,8 +241,15 @@ export function SpotifyBrand() {
       introObserver.observe(html, { attributes: true, attributeFilter: ["data-intro"] });
     }
 
+    const onManualRefresh = () => {
+      if (document.visibilityState === "visible") {
+        void tick(true);
+      }
+    };
+
     window.addEventListener("focus", onVisibilityOrFocus);
     document.addEventListener("visibilitychange", onVisibilityOrFocus);
+    window.addEventListener("shuv-spotify-refresh", onManualRefresh);
 
     return () => {
       active = false;
@@ -250,6 +257,7 @@ export function SpotifyBrand() {
       introObserver?.disconnect();
       window.removeEventListener("focus", onVisibilityOrFocus);
       document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+      window.removeEventListener("shuv-spotify-refresh", onManualRefresh);
     };
   }, [poll]);
 

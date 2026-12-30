@@ -1,6 +1,9 @@
 import { getEnvValue, isAdminRequest, parseCookies } from "@/lib/admin-auth";
 import { saveStoredSpotifyPlayerAuth } from "@/lib/public-thinking-store";
-import { buildSpotifyBasicAuthHeader } from "@/lib/spotify-player";
+import {
+  buildSpotifyBasicAuthHeader,
+  getSpotifyRedirectUri,
+} from "@/lib/spotify-player";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,7 +80,7 @@ export async function GET(req: Request) {
     );
   }
 
-  const redirectUri = `${url.origin}/api/spotify/callback`;
+  const redirectUri = getSpotifyRedirectUri(req);
   const tokenRes = await fetch("https://accounts.spotify.com/api/token", {
     method: "POST",
     headers: {

@@ -6,6 +6,10 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { musicConfig } from "@/data/music";
 import type { MusicPayload, MusicTrack } from "@/app/api/music/route";
+import type {
+  SpotifyPlaylistSummary,
+  SpotifyPlaylistTrack,
+} from "@/app/api/spotify/playlists/route";
 import { SpotifyLogo } from "@/components/spotify-now";
 import {
   SpotifyAdminPanel,
@@ -102,7 +106,7 @@ function SpotifyDock({
           exit={{ opacity: 0, y: 18, scale: 0.97 }}
           transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
           aria-label="Spotify player"
-          className={`fixed inset-x-3 ${mobileBottomClass} z-[90] overflow-hidden rounded-2xl border border-white/15 bg-[#0b0d12]/95 shadow-[0_28px_70px_-16px_rgba(0,0,0,0.85)] backdrop-blur-xl sm:inset-x-auto sm:right-5 sm:w-[390px] ${
+          className={`fixed inset-x-3 ${mobileBottomClass} z-[90] overflow-hidden rounded-2xl border border-white/15 bg-[#0b0d12]/[0.97] shadow-[0_24px_56px_-16px_rgba(0,0,0,0.85)] sm:inset-x-auto sm:right-5 sm:w-[390px] ${
             studioMode === "studio" ? "studio-music-font" : ""
           }`}
         >
@@ -441,12 +445,57 @@ export function MusicPage() {
   const [boardOpen, setBoardOpen] = useState(false);
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [playlists, setPlaylists] = useState<SpotifyPlaylistSummary[]>([]);
+  const [playlistsNeedReconnect, setPlaylistsNeedReconnect] = useState(false);
+  const [playlistsLoading, setPlaylistsLoading] = useState(false);
+  const [openPlaylistId, setOpenPlaylistId] = useState<string | null>(null);
+  const [playlistTracks, setPlaylistTracks] = useState<
+    Record<string, SpotifyPlaylistTrack[]>
+  >({});
+  const [playlistTracksLoading, setPlaylistTracksLoading] = useState<string | null>(
+    null,
+  );
   const [premiumStatus, setPremiumStatus] = useState<SpotifyPremiumStatus>({
     authenticated: false,
     configured: false,
     oauthConfigured: false,
     connected: false,
   });
+
+  const load = useCallback(async (fresh = false) => {
+    try {
+      const qs = fresh ? `?fresh=1&_t=${Date.now()}` : "";
+      const res = await fetch(`/api/music${qs}`, { cache: "no-store" });
+      const json: MusicPayload = await res.json();
+      setData(json);
+    } catch {
+      /* leave state as-is */
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadPlaylists = useCallback(async () => {
+    setPlaylistsLoading(true);
+    try {
+      const res = await fetch("/api/spotify/playlists", { cache: "no-store" });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        needsReconnect?: boolean;
+        playlists?: SpotifyPlaylistSummary[];
+      };
+      if (json.ok) {
+        setPlaylistsNeedReconnect(Boolean(json.needsReconnect));
+        if (Array.isArray(json.playlists)) {
+          setPlaylists(json.playlists);
+        }
+      }
+    } catch {
+      /* ignore */
+    } finally {
+      setPlaylistsLoading(false);
+    }
+  }, []);
 
   const refreshPremiumStatus = useCallback(async () => {
     try {
@@ -468,28 +517,113 @@ export function MusicPage() {
     }
   }, []);
 
-  const premiumPlayer = useSpotifyPremiumPlayer(premiumStatus);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/music", { cache: "no-store" });
-      const json: MusicPayload = await res.json();
-      setData(json);
-    } catch {
-      /* leave state as-is */
-    } finally {
-      setLoading(false);
+  const syncRefreshTimerRef = useRef<number | null>(null);
+  const handleTrackSync = useCallback(() => {
+    if (syncRefreshTimerRef.current !== null) {
+      window.clearTimeout(syncRefreshTimerRef.current);
     }
-  }, []);
+    syncRefreshTimerRef.current = window.setTimeout(() => {
+      syncRefreshTimerRef.current = null;
+      void load(true);
+      window.dispatchEvent(new CustomEvent("shuv-spotify-refresh"));
+    }, 1100);
+  }, [load]);
+
+  const premiumPlayer = useSpotifyPremiumPlayer(premiumStatus, handleTrackSync);
 
   useEffect(() => {
     void load();
     void refreshPremiumStatus();
-  }, [load, refreshPremiumStatus]);
+    void loadPlaylists();
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void load(true);
+      }
+    }, 10_000);
+
+    const onFocus = () => {
+      if (document.visibilityState === "visible") {
+        void load(true);
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+      if (syncRefreshTimerRef.current !== null) {
+        window.clearTimeout(syncRefreshTimerRef.current);
+      }
+    };
+  }, [load, refreshPremiumStatus, loadPlaylists]);
+
+  useEffect(() => {
+    if (premiumStatus.connected) {
+      void loadPlaylists();
+    }
+  }, [premiumStatus.connected, premiumStatus.authenticated, loadPlaylists]);
+
+  const togglePlaylistExpand = async (pl: SpotifyPlaylistSummary) => {
+    if (openPlaylistId === pl.id) {
+      setOpenPlaylistId(null);
+      return;
+    }
+    setOpenPlaylistId(pl.id);
+    if (playlistTracks[pl.id]) return;
+
+    setPlaylistTracksLoading(pl.id);
+    try {
+      const res = await fetch(
+        `/api/spotify/playlists?id=${encodeURIComponent(pl.id)}`,
+        { cache: "no-store" },
+      );
+      const json = (await res.json()) as {
+        ok?: boolean;
+        needsReconnect?: boolean;
+        tracks?: SpotifyPlaylistTrack[];
+      };
+      if (json.needsReconnect) {
+        setPlaylistsNeedReconnect(true);
+      } else if (json.ok && Array.isArray(json.tracks)) {
+        setPlaylistTracks((prev) => ({ ...prev, [pl.id]: json.tracks ?? [] }));
+      }
+    } finally {
+      setPlaylistTracksLoading(null);
+    }
+  };
+
+  const playPlaylist = (pl: SpotifyPlaylistSummary) => {
+    if (pl.isLikedSongs) {
+      void togglePlaylistExpand(pl);
+      return;
+    }
+    if (premiumStatus.authenticated && premiumStatus.connected && pl.uri) {
+      setEmbed(null);
+      void premiumPlayer.playUri({
+        contextUri: pl.uri,
+        fallbackMeta: {
+          title: pl.name,
+          artist: pl.owner || "Spotify Playlist",
+          art: pl.art,
+        },
+      });
+      return;
+    }
+    setEmbed({
+      type: "playlist",
+      id: pl.id,
+      title: pl.name,
+      url: pl.url,
+    });
+  };
 
   const playTrack = (
     track: Pick<MusicTrack, "id" | "title" | "url"> &
       Partial<Pick<MusicTrack, "artist" | "art" | "artLarge" | "durationMs">>,
+    contextUri?: string,
   ) => {
     if (!track.id || track.id.includes("-")) {
       window.open(track.url || "https://open.spotify.com", "_blank", "noopener,noreferrer");
@@ -497,8 +631,11 @@ export function MusicPage() {
     }
     if (premiumStatus.authenticated && premiumStatus.connected) {
       setEmbed(null);
+      const trackUri = `spotify:track:${track.id}`;
       void premiumPlayer.playUri({
-        uri: `spotify:track:${track.id}`,
+        ...(contextUri
+          ? { contextUri, offsetUri: trackUri }
+          : { uri: trackUri }),
         fallbackMeta: {
           id: track.id,
           title: track.title,
@@ -536,7 +673,29 @@ export function MusicPage() {
     };
   }, [studioMode]);
 
-  const heroTrack = data?.nowPlaying ?? null;
+  const rawHeroTrack = data?.nowPlaying ?? null;
+  const sdkTrack = premiumPlayer.currentTrack;
+  const heroTrack: MusicTrack | null = sdkTrack
+    ? {
+        id: sdkTrack.id || rawHeroTrack?.id || "",
+        title: sdkTrack.title,
+        artist: sdkTrack.artist || rawHeroTrack?.artist || "",
+        album:
+          rawHeroTrack?.id === sdkTrack.id
+            ? rawHeroTrack.album
+            : "Streaming in Spotify Premium",
+        art: sdkTrack.art || rawHeroTrack?.art || "",
+        artLarge: sdkTrack.art || rawHeroTrack?.artLarge || rawHeroTrack?.art || "",
+        url: sdkTrack.id
+          ? `https://open.spotify.com/track/${sdkTrack.id}`
+          : rawHeroTrack?.url || "https://open.spotify.com",
+        durationMs: sdkTrack.durationMs || rawHeroTrack?.durationMs || 0,
+        playedAt: null,
+        playing: !premiumPlayer.paused,
+        progressMs: premiumPlayer.positionMs,
+      }
+    : rawHeroTrack;
+
   const recentTracks = data?.recentTracks ?? [];
   const regulars = data?.regulars ?? [];
   const lineup =
@@ -554,8 +713,8 @@ export function MusicPage() {
           : "relative z-10 min-h-screen overflow-x-clip bg-bg text-ink"
       }
     >
-      {/* Clean Sticky Glass Header aligned with Portfolio / Mode 2 Studio Aesthetic */}
-      <header className="sticky top-0 z-40 border-b border-line/60 bg-bg/55 backdrop-blur-xl">
+      {/* Clean Sticky Header aligned with Portfolio / Mode 2 Studio Aesthetic */}
+      <header className="sticky top-0 z-40 border-b border-line/60 bg-bg/92">
         <div className="mx-auto flex h-16 max-w-content items-center justify-between gap-2 px-4 sm:gap-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             <Link
@@ -752,7 +911,7 @@ export function MusicPage() {
                           src={heroTrack.artLarge || heroTrack.art}
                           alt={heroTrack.title}
                           referrerPolicy="no-referrer"
-                          className="aspect-square w-full object-cover transition-transform duration-700 hover:scale-[1.03]"
+                          className="aspect-square w-full object-cover transition-transform duration-300 ease-out hover:scale-[1.02]"
                         />
                       ) : (
                         <div className="grid aspect-square w-full place-items-center">
@@ -889,7 +1048,11 @@ export function MusicPage() {
                           </span>
 
                           <span className="hidden shrink-0 font-mono text-[10px] uppercase tracking-[0.16em] text-muted md:inline">
-                            {formatRelative(track.playedAt)}
+                            {isActive
+                              ? !premiumPlayer.paused && premiumPlayer.currentTrack
+                                ? "Playing now"
+                                : "Active"
+                              : formatRelative(track.playedAt)}
                           </span>
 
                           <span className="hidden shrink-0 font-mono text-xs tabular-nums text-muted sm:inline">
@@ -916,13 +1079,242 @@ export function MusicPage() {
           </div>
         </section>
 
-        {/* SECTION 02 — The Regulars (Artist counts + tally marks) */}
+        {/* SECTION 02 — Synced Spotify Playlists */}
+        {(playlists.length > 0 || playlistsNeedReconnect || playlistsLoading) && (
+          <section className="mood-studio py-16 sm:py-24">
+            <HairLine />
+            <div className="mx-auto mt-14 max-w-content px-5 sm:mt-20 sm:px-8">
+              <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="editorial-kicker mb-3">02 · Playlists</p>
+                  <h2 className="editorial-heading text-balance">
+                    Synced from{" "}
+                    <span className="font-serif font-normal italic text-accent">
+                      Spotify
+                    </span>
+                  </h2>
+                  <p className="mt-3 max-w-lg text-sm text-soft sm:text-base">
+                    Open any playlist to inspect its tracks, or hit play to stream it straight inside your browser.
+                  </p>
+                </div>
+
+                {playlistsNeedReconnect && (
+                  <a
+                    href="/api/spotify/authorize"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#1DB954] px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.11em] text-[#08110b] transition-opacity hover:opacity-90"
+                  >
+                    Grant Playlist Access ↗
+                  </a>
+                )}
+              </div>
+
+              {playlistsNeedReconnect && playlists.length === 0 ? (
+                <div className="editorial-surface rounded-[22px] p-6 sm:p-8">
+                  <p className="text-sm text-soft">
+                    Spotify needs one quick re-approval to include your playlist permissions (
+                    <code>playlist-read-private</code>).
+                  </p>
+                  <a
+                    href="/api/spotify/authorize"
+                    className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#1DB954] px-5 py-2 text-xs font-semibold text-[#08110b] transition-opacity hover:opacity-90"
+                  >
+                    Reconnect Spotify Premium ↗
+                  </a>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {playlists.map((pl) => {
+                      const isExpanded = openPlaylistId === pl.id;
+                      return (
+                        <div
+                          key={pl.id}
+                          className={`editorial-surface group flex flex-col justify-between overflow-hidden rounded-[20px] p-4 transition-colors duration-200 ${
+                            isExpanded ? "ring-1 ring-accent/55" : ""
+                          }`}
+                        >
+                          <div className="flex items-center gap-3.5">
+                            {pl.art ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={pl.art}
+                                alt={pl.name}
+                                referrerPolicy="no-referrer"
+                                loading="lazy"
+                                className="size-16 shrink-0 rounded-xl border border-line/70 object-cover"
+                              />
+                            ) : (
+                              <div className="grid size-16 shrink-0 place-items-center rounded-xl border border-line/70 bg-gradient-to-br from-[#450af5]/40 to-[#c4efd9]/30">
+                                <span className="text-lg text-ink">
+                                  {pl.isLikedSongs ? "♥" : "♫"}
+                                </span>
+                              </div>
+                            )}
+
+                            <div className="min-w-0 flex-1">
+                              <h3 className="truncate font-display text-base font-bold text-ink">
+                                {pl.name}
+                              </h3>
+                              <p className="mt-0.5 truncate font-mono text-[10.5px] uppercase tracking-[0.14em] text-muted">
+                                {pl.trackCount} {pl.trackCount === 1 ? "track" : "tracks"}
+                                {pl.owner ? ` · ${pl.owner}` : ""}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="mt-4 flex flex-wrap items-center gap-2">
+                            {!pl.isLikedSongs && (
+                              <button
+                                type="button"
+                                onClick={() => playPlaylist(pl)}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-xs font-semibold text-bg transition-colors hover:bg-accent"
+                              >
+                                <span aria-hidden="true" className="text-[10px]">▶</span>
+                                <span>Play</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void togglePlaylistExpand(pl)}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-panel/60 px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent/55 hover:text-accent"
+                            >
+                              <span>{isExpanded ? "Hide tracks" : "View tracks"}</span>
+                            </button>
+                            <a
+                              href={pl.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`Open ${pl.name} in Spotify`}
+                              className="ml-auto font-mono text-[11px] text-muted transition-colors hover:text-accent"
+                            >
+                              ↗
+                            </a>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Expanded Playlist Tracklist — crisp GPU-only fade & slide */}
+                  <AnimatePresence initial={false}>
+                    {openPlaylistId && (
+                      <m.div
+                        key={openPlaylistId}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                        className="editorial-surface overflow-hidden rounded-[22px]"
+                      >
+                      <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
+                        <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
+                          {playlists.find((p) => p.id === openPlaylistId)?.name || "Playlist Tracks"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setOpenPlaylistId(null)}
+                          className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-muted hover:text-ink"
+                        >
+                          Close ×
+                        </button>
+                      </div>
+
+                      {playlistTracksLoading === openPlaylistId ? (
+                        <p className="px-5 py-8 text-center font-mono text-xs text-muted">
+                          Loading tracks…
+                        </p>
+                      ) : (playlistTracks[openPlaylistId]?.length ?? 0) === 0 ? (
+                        <p className="px-5 py-8 text-center text-sm text-muted">
+                          No playable tracks found in this playlist.
+                        </p>
+                      ) : (
+                        <ol className="divide-y divide-line">
+                          {(playlistTracks[openPlaylistId] ?? []).map((t, idx) => {
+                            const activePl = playlists.find((p) => p.id === openPlaylistId);
+                            const isPlayingThis =
+                              (premiumPlayer.currentTrack?.id || embed?.id) === t.id;
+                            return (
+                              <li key={`${t.id}-${idx}`}>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    playTrack(
+                                      {
+                                        id: t.id,
+                                        title: t.title,
+                                        artist: t.artist,
+                                        art: t.art,
+                                        artLarge: t.art,
+                                        url: t.url,
+                                        durationMs: t.durationMs,
+                                      },
+                                      activePl?.uri || undefined,
+                                    )
+                                  }
+                                  className={`group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors sm:px-5 ${
+                                    isPlayingThis ? "bg-accent/10" : "hover:bg-panel/80"
+                                  }`}
+                                >
+                                  <span className="w-6 shrink-0 font-mono text-[11px] tabular-nums text-muted">
+                                    {String(idx + 1).padStart(2, "0")}
+                                  </span>
+                                  {t.art ? (
+                                    /* eslint-disable-next-line @next/next/no-img-element */
+                                    <img
+                                      src={t.art}
+                                      alt=""
+                                      referrerPolicy="no-referrer"
+                                      loading="lazy"
+                                      className="size-9 shrink-0 rounded-md border border-line/70 object-cover"
+                                    />
+                                  ) : null}
+                                  <span className="min-w-0 flex-1">
+                                    <span
+                                      className={`block truncate text-sm font-semibold ${
+                                        isPlayingThis ? "text-accent" : "text-ink group-hover:text-accent"
+                                      }`}
+                                    >
+                                      {t.title}
+                                    </span>
+                                    <span className="block truncate text-xs text-soft">
+                                      {t.artist}
+                                    </span>
+                                  </span>
+                                  <span className="hidden shrink-0 font-mono text-xs tabular-nums text-muted sm:inline">
+                                    {formatDuration(t.durationMs)}
+                                  </span>
+                                  <span
+                                    aria-hidden="true"
+                                    className={`grid size-7 shrink-0 place-items-center rounded-full border text-[10px] ${
+                                      isPlayingThis
+                                        ? "border-accent bg-accent text-bg"
+                                        : "border-line text-soft group-hover:border-accent/60 group-hover:text-accent"
+                                    }`}
+                                  >
+                                    {isPlayingThis ? "♪" : "▶"}
+                                  </span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      )}
+                      </m.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* SECTION 03 — The Regulars (Artist counts + tally marks) */}
         {regulars.length > 0 && (
           <section className="mood-studio py-16 sm:py-24">
             <HairLine />
             <div className="mx-auto mt-14 max-w-content px-5 sm:mt-20 sm:px-8">
               <div className="mb-10">
-                <p className="editorial-kicker mb-3">02 · The Regulars</p>
+                <p className="editorial-kicker mb-3">03 · The Regulars</p>
                 <h2 className="editorial-heading text-balance">
                   Who keeps turning{" "}
                   <span className="font-serif font-normal italic text-accent">up</span>
@@ -990,7 +1382,7 @@ export function MusicPage() {
             <HairLine />
             <div className="mx-auto mt-14 max-w-content px-5 sm:mt-20 sm:px-8">
               <div className="mb-10">
-                <p className="editorial-kicker mb-3">03 · Line-Up</p>
+                <p className="editorial-kicker mb-3">04 · Line-Up</p>
                 <h2 className="editorial-heading text-balance">
                   Always in{" "}
                   <span className="font-serif font-normal italic text-accent">rotation</span>
@@ -1006,7 +1398,7 @@ export function MusicPage() {
                       href={artist.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={`editorial-surface group relative flex min-h-[150px] flex-col justify-between overflow-hidden rounded-[22px] p-6 transition-transform duration-300 hover:-translate-y-0.5 ${
+                      className={`editorial-surface group relative flex min-h-[150px] flex-col justify-between overflow-hidden rounded-[22px] p-6 transition-transform duration-200 ease-out hover:-translate-y-0.5 ${
                         wide ? "sm:col-span-2" : ""
                       }`}
                     >
@@ -1019,7 +1411,7 @@ export function MusicPage() {
                             referrerPolicy="no-referrer"
                             loading="lazy"
                             aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 size-full object-cover opacity-[0.14] transition-transform duration-700 group-hover:scale-105 group-hover:opacity-[0.22]"
+                            className="pointer-events-none absolute inset-0 size-full object-cover opacity-[0.14] transition-opacity duration-200 group-hover:opacity-[0.22]"
                           />
                           <span
                             aria-hidden="true"
@@ -1191,6 +1583,7 @@ export function MusicPage() {
         track={premiumPlayer.currentTrack}
         paused={premiumPlayer.paused}
         positionMs={premiumPlayer.positionMs}
+        positionAnchorAt={premiumPlayer.positionAnchorAt}
         durationMs={premiumPlayer.durationMs}
         volume={premiumPlayer.volume}
         devices={premiumPlayer.devices}

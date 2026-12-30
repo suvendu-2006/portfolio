@@ -13,6 +13,9 @@ export const SPOTIFY_PLAYER_SCOPES = [
   "user-modify-playback-state",
   "user-read-currently-playing",
   "user-read-recently-played",
+  "playlist-read-private",
+  "playlist-read-collaborative",
+  "user-library-read",
 ].join(" ");
 
 export function isSpotifyOAuthConfigured(): boolean {
@@ -26,6 +29,18 @@ export function buildSpotifyBasicAuthHeader(
   clientSecret: string,
 ): string {
   return `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`;
+}
+
+export function getSpotifyRedirectUri(req: Request): string {
+  const url = new URL(req.url);
+  const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = forwardedHost || req.headers.get("host")?.trim() || url.host;
+  const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
+  const proto =
+    forwardedProto || (isLocal ? "http" : url.protocol.replace(":", "") || "https");
+  const normalizedHost = host.replace(/^localhost(?=:\d+|$)/i, "127.0.0.1");
+  return `${proto}://${normalizedHost}/api/spotify/callback`;
 }
 
 export async function getValidSpotifyPlayerAuth(): Promise<SpotifyPlayerAuthRecord | null> {

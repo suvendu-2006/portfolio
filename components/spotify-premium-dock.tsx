@@ -80,18 +80,25 @@ function formatMs(ms: number): string {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
-export function useSpotifyPremiumPlayer(status: SpotifyPremiumStatus) {
+export function useSpotifyPremiumPlayer(
+  status: SpotifyPremiumStatus,
+  onTrackChange?: (track: PremiumPlayerTrack, paused: boolean) => void,
+) {
   const [browserDeviceId, setBrowserDeviceId] = useState<string | null>(null);
   const [devices, setDevices] = useState<SpotifyDevice[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
   const [sdkReady, setSdkReady] = useState(false);
   const [paused, setPaused] = useState(true);
   const [positionMs, setPositionMs] = useState(0);
+  const [positionAnchorAt, setPositionAnchorAt] = useState(0);
   const [durationMs, setDurationMs] = useState(0);
   const [volume, setVolume] = useState(0.75);
   const [currentTrack, setCurrentTrack] = useState<PremiumPlayerTrack | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const playerRef = useRef<SpotifySdkPlayer | null>(null);
+  const lastSigRef = useRef<string>("");
+  const onTrackChangeRef = useRef(onTrackChange);
+  onTrackChangeRef.current = onTrackChange;
 
   const fetchFreshToken = useCallback(async (): Promise<string> => {
     const res = await fetch("/api/spotify/player?withToken=1", { cache: "no-store" });
@@ -160,19 +167,28 @@ export function useSpotifyPremiumPlayer(status: SpotifyPremiumStatus) {
       player.addListener("player_state_changed", (raw) => {
         const st = raw as SdkPlaybackState | null;
         if (!st) return;
-        setPaused(Boolean(st.paused));
+        const isPaused = Boolean(st.paused);
+        setPaused(isPaused);
         setPositionMs(st.position ?? 0);
+        setPositionAnchorAt(Date.now());
         const t = st.track_window?.current_track;
         if (t?.name) {
-          setDurationMs(t.duration_ms ?? st.duration ?? 0);
-          setCurrentTrack({
+          const nextTrack: PremiumPlayerTrack = {
             id: t.id || "",
             uri: t.uri || (t.id ? `spotify:track:${t.id}` : ""),
             title: t.name,
             artist: (t.artists ?? []).map((a) => a.name).filter(Boolean).join(", "),
             art: t.album?.images?.[0]?.url ?? "",
             durationMs: t.duration_ms ?? st.duration ?? 0,
-          });
+          };
+          setDurationMs(nextTrack.durationMs);
+          setCurrentTrack(nextTrack);
+          const sig = `${nextTrack.id}|${nextTrack.title}|${isPaused}`;
+          if (sig !== lastSigRef.current) {
+            lastSigRef.current = sig;
+            onTrackChangeRef.current?.(nextTrack, isPaused);
+            window.dispatchEvent(new CustomEvent("shuv-spotify-refresh"));
+          }
         }
       });
 
@@ -203,17 +219,6 @@ export function useSpotifyPremiumPlayer(status: SpotifyPremiumStatus) {
     };
   }, [status.authenticated, status.connected, fetchFreshToken, refreshDevices]);
 
-  // Smooth local progress ticker while actively playing in the browser
-  useEffect(() => {
-    if (paused || !currentTrack) return;
-    const id = window.setInterval(() => {
-      setPositionMs((prev) =>
-        durationMs > 0 ? Math.min(durationMs, prev + 500) : prev + 500,
-      );
-    }, 500);
-    return () => window.clearInterval(id);
-  }, [paused, currentTrack, durationMs]);
-
   const callPlaybackApi = useCallback(
     async (payload: Record<string, unknown>) => {
       setPlayerError(null);
@@ -239,29 +244,35 @@ export function useSpotifyPremiumPlayer(status: SpotifyPremiumStatus) {
     async (opts: {
       uri?: string;
       contextUri?: string;
+      offsetUri?: string;
       fallbackMeta?: Partial<PremiumPlayerTrack>;
     }) => {
       const targetDevice = selectedDeviceId || browserDeviceId || undefined;
       if (opts.fallbackMeta?.title) {
-        setCurrentTrack({
+        const optimTrack: PremiumPlayerTrack = {
           id: opts.fallbackMeta.id || "",
-          uri: opts.uri || "",
+          uri: opts.offsetUri || opts.uri || "",
           title: opts.fallbackMeta.title,
           artist: opts.fallbackMeta.artist || "",
           art: opts.fallbackMeta.art || "",
           durationMs: opts.fallbackMeta.durationMs || 0,
-        });
+        };
+        setCurrentTrack(optimTrack);
         setPositionMs(0);
-        setDurationMs(opts.fallbackMeta.durationMs || 0);
+        setPositionAnchorAt(Date.now());
+        setDurationMs(optimTrack.durationMs);
+        onTrackChangeRef.current?.(optimTrack, false);
       }
       const ok = await callPlaybackApi({
         action: "play",
         uri: opts.uri,
         contextUri: opts.contextUri,
+        offsetUri: opts.offsetUri,
         deviceId: targetDevice,
       });
       if (ok) {
         setPaused(false);
+        window.dispatchEvent(new CustomEvent("shuv-spotify-refresh"));
         window.setTimeout(() => void refreshDevices(), 700);
       }
       return ok;
@@ -304,6 +315,7 @@ export function useSpotifyPremiumPlayer(status: SpotifyPremiumStatus) {
     async (ms: number) => {
       const targetDevice = selectedDeviceId || browserDeviceId;
       setPositionMs(ms);
+      setPositionAnchorAt(Date.now());
       if (playerRef.current && targetDevice === browserDeviceId) {
         await playerRef.current.seek(ms);
         return;
@@ -351,6 +363,7 @@ export function useSpotifyPremiumPlayer(status: SpotifyPremiumStatus) {
     sdkReady,
     paused,
     positionMs,
+    positionAnchorAt,
     durationMs,
     volume,
     currentTrack,
@@ -381,7 +394,8 @@ export function SpotifyAdminPanel({
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const rawOrigin = typeof window !== "undefined" ? window.location.origin : "";
+  const origin = rawOrigin.replace("://localhost", "://127.0.0.1");
 
   async function handleUnlock(e: FormEvent) {
     e.preventDefault();
@@ -517,11 +531,76 @@ export function SpotifyAdminPanel({
   );
 }
 
+function DockSeekProgress({
+  paused,
+  basePositionMs,
+  positionAnchorAt,
+  durationMs,
+  trackKey,
+  onSeek,
+}: {
+  paused: boolean;
+  basePositionMs: number;
+  positionAnchorAt: number;
+  durationMs: number;
+  trackKey: string;
+  onSeek: (ms: number) => void;
+}) {
+  const [livePosMs, setLivePosMs] = useState(basePositionMs);
+
+  useEffect(() => {
+    setLivePosMs(basePositionMs);
+  }, [basePositionMs, positionAnchorAt, trackKey]);
+
+  useEffect(() => {
+    if (paused || !durationMs) return;
+    const sync = () => {
+      const elapsed = positionAnchorAt > 0 ? Math.max(0, Date.now() - positionAnchorAt) : 0;
+      setLivePosMs(Math.min(durationMs, basePositionMs + elapsed));
+    };
+    sync();
+    const id = window.setInterval(sync, 500);
+    return () => window.clearInterval(id);
+  }, [paused, basePositionMs, positionAnchorAt, durationMs]);
+
+  const ratio = durationMs > 0 ? Math.min(1, Math.max(0, livePosMs / durationMs)) : 0;
+
+  return (
+    <div className="space-y-1">
+      <div
+        role="slider"
+        aria-label="Track progress"
+        aria-valuemin={0}
+        aria-valuemax={durationMs || 100}
+        aria-valuenow={livePosMs}
+        tabIndex={0}
+        onClick={(e) => {
+          if (!durationMs) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const r = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+          onSeek(Math.round(r * durationMs));
+        }}
+        className="h-1.5 w-full cursor-pointer overflow-hidden rounded-full bg-white/15"
+      >
+        <div
+          className="h-full w-full origin-left rounded-full bg-[#1DB954] transition-transform duration-300 ease-linear"
+          style={{ transform: `scaleX(${ratio})` }}
+        />
+      </div>
+      <div className="flex justify-between font-mono text-[10px] text-white/45 tabular-nums">
+        <span>{formatMs(livePosMs)}</span>
+        <span>{formatMs(durationMs)}</span>
+      </div>
+    </div>
+  );
+}
+
 export function SpotifyPremiumDock({
   studioMode,
   track,
   paused,
   positionMs,
+  positionAnchorAt,
   durationMs,
   volume,
   devices,
@@ -540,6 +619,7 @@ export function SpotifyPremiumDock({
   track: PremiumPlayerTrack | null;
   paused: boolean;
   positionMs: number;
+  positionAnchorAt: number;
   durationMs: number;
   volume: number;
   devices: SpotifyDevice[];
@@ -563,18 +643,16 @@ export function SpotifyPremiumDock({
       ? "bottom-[max(4.6rem,calc(env(safe-area-inset-bottom)+4rem))] sm:bottom-5"
       : "bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:bottom-5";
 
-  const pct = durationMs > 0 ? Math.min(100, (positionMs / durationMs) * 100) : 0;
-
   return createPortal(
     <AnimatePresence>
       {(track || error) && (
         <m.aside
-          initial={{ opacity: 0, y: 24, scale: 0.96 }}
+          initial={{ opacity: 0, y: 16, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 18, scale: 0.97 }}
-          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          exit={{ opacity: 0, y: 12, scale: 0.98 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           aria-label="Spotify Premium Web Player"
-          className={`fixed inset-x-3 ${mobileBottomClass} z-[92] overflow-hidden rounded-2xl border border-white/15 bg-[#0b0d12]/95 text-white shadow-[0_28px_70px_-16px_rgba(0,0,0,0.85)] backdrop-blur-xl sm:inset-x-auto sm:right-5 sm:w-[390px] ${
+          className={`fixed inset-x-3 ${mobileBottomClass} z-[92] overflow-hidden rounded-2xl border border-white/15 bg-[#0b0d12]/[0.97] text-white shadow-[0_24px_56px_-16px_rgba(0,0,0,0.85)] sm:inset-x-auto sm:right-5 sm:w-[390px] ${
             studioMode === "studio" ? "studio-music-font" : ""
           }`}
         >
@@ -616,33 +694,15 @@ export function SpotifyPremiumDock({
                   </div>
                 </div>
 
-                {/* Progress Seek Bar */}
-                <div className="space-y-1">
-                  <div
-                    role="slider"
-                    aria-label="Track progress"
-                    aria-valuemin={0}
-                    aria-valuemax={durationMs || 100}
-                    aria-valuenow={positionMs}
-                    tabIndex={0}
-                    onClick={(e) => {
-                      if (!durationMs) return;
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-                      onSeek(Math.round(ratio * durationMs));
-                    }}
-                    className="h-1.5 w-full cursor-pointer overflow-hidden rounded-full bg-white/15"
-                  >
-                    <div
-                      className="h-full rounded-full bg-[#1DB954] transition-[width] duration-300"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <div className="flex justify-between font-mono text-[10px] text-white/45 tabular-nums">
-                    <span>{formatMs(positionMs)}</span>
-                    <span>{formatMs(durationMs)}</span>
-                  </div>
-                </div>
+                {/* Progress Seek Bar — isolated so ticks never re-render MusicPage */}
+                <DockSeekProgress
+                  paused={paused}
+                  basePositionMs={positionMs}
+                  positionAnchorAt={positionAnchorAt}
+                  durationMs={durationMs}
+                  trackKey={track.id || track.title}
+                  onSeek={onSeek}
+                />
 
                 {/* Transport + Volume + Output Device */}
                 <div className="flex items-center justify-between gap-2">
