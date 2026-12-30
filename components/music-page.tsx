@@ -450,6 +450,7 @@ export function MusicPage() {
   const [playlistTracks, setPlaylistTracks] = useState<
     Record<string, SpotifyPlaylistTrack[]>
   >({});
+  const [restrictedPlaylists, setRestrictedPlaylists] = useState<Record<string, boolean>>({});
   const [playlistTracksLoading, setPlaylistTracksLoading] = useState<string | null>(
     null,
   );
@@ -560,10 +561,14 @@ export function MusicPage() {
       const json = (await res.json()) as {
         ok?: boolean;
         needsReconnect?: boolean;
+        restricted?: boolean;
         tracks?: SpotifyPlaylistTrack[];
       };
       if (json.needsReconnect) {
         setPlaylistsNeedReconnect(true);
+      } else if (json.restricted) {
+        setRestrictedPlaylists((prev) => ({ ...prev, [pl.id]: true }));
+        setPlaylistTracks((prev) => ({ ...prev, [pl.id]: [] }));
       } else if (json.ok && Array.isArray(json.tracks)) {
         setPlaylistTracks((prev) => ({ ...prev, [pl.id]: json.tracks ?? [] }));
       }
@@ -1133,7 +1138,9 @@ export function MusicPage() {
                                 {pl.name}
                               </h3>
                               <p className="mt-0.5 truncate font-mono text-[10.5px] uppercase tracking-[0.14em] text-muted">
-                                {pl.trackCount} {pl.trackCount === 1 ? "track" : "tracks"}
+                                {typeof pl.trackCount === "number"
+                                  ? `${pl.trackCount} ${pl.trackCount === 1 ? "track" : "tracks"}`
+                                  : "Playlist"}
                                 {pl.owner ? ` · ${pl.owner}` : ""}
                               </p>
                             </div>
@@ -1201,9 +1208,31 @@ export function MusicPage() {
                           Loading tracks…
                         </p>
                       ) : (playlistTracks[openPlaylistId]?.length ?? 0) === 0 ? (
-                        <p className="px-5 py-8 text-center text-sm text-muted">
-                          No playable tracks found in this playlist.
-                        </p>
+                        restrictedPlaylists[openPlaylistId] ? (
+                          <div className="px-5 py-8 text-center">
+                            <p className="text-sm text-muted">
+                              Spotify restricts reading tracklists for playlists owned by other users.
+                            </p>
+                            {(() => {
+                              const activePl = playlists.find((p) => p.id === openPlaylistId);
+                              if (!activePl) return null;
+                              return (
+                                <a
+                                  href={activePl.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-line bg-panel/60 px-4 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent/55 hover:text-accent"
+                                >
+                                  Open in Spotify ↗
+                                </a>
+                              );
+                            })()}
+                          </div>
+                        ) : (
+                          <p className="px-5 py-8 text-center text-sm text-muted">
+                            No playable tracks found in this playlist.
+                          </p>
+                        )
                       ) : (
                         <ol className="divide-y divide-line">
                           {(playlistTracks[openPlaylistId] ?? []).map((t, idx) => {

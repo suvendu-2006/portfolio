@@ -13,7 +13,7 @@ export interface SpotifyPlaylistSummary {
   name: string;
   description: string;
   art: string;
-  trackCount: number;
+  trackCount: number | null;
   owner: string;
   isPublic: boolean;
   url: string;
@@ -41,10 +41,12 @@ interface RawTrackItem {
   external_urls?: { spotify?: string };
 }
 
-function mapTracks(items: Array<{ track?: RawTrackItem | null }>): SpotifyPlaylistTrack[] {
+function mapTracks(
+  items: Array<{ item?: RawTrackItem | null; track?: RawTrackItem | null }>,
+): SpotifyPlaylistTrack[] {
   const out: SpotifyPlaylistTrack[] = [];
   for (const row of items) {
-    const t = row?.track;
+    const t = row?.item ?? row?.track;
     if (!t || !t.name || !t.id) continue;
     out.push({
       id: t.id,
@@ -116,12 +118,23 @@ export async function GET(req: NextRequest) {
 
     if (!isAdmin) {
       const metaRes = await fetch(
-        `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}?fields=public,owner(id)`,
+        `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}?fields=public,collaborative,owner(id)`,
         { headers, cache: "no-store" },
       );
-      if (metaRes.status === 403 || metaRes.status === 401) {
+      if (metaRes.status === 401) {
         return NextResponse.json(
           { ok: true, connected: true, needsReconnect: true, tracks: [] },
+          { headers: NO_STORE },
+        );
+      }
+      if (metaRes.status === 403) {
+        return NextResponse.json(
+          {
+            ok: true,
+            connected: true,
+            restricted: true,
+            tracks: [],
+          },
           { headers: NO_STORE },
         );
       }
@@ -133,23 +146,58 @@ export async function GET(req: NextRequest) {
       }
       const meta = (await metaRes.json()) as {
         public?: boolean;
+        collaborative?: boolean;
         owner?: { id?: string };
       };
-      if (meta.public !== true || (auth.userId && meta.owner?.id && meta.owner.id !== auth.userId)) {
+      if (meta.public !== true) {
         return NextResponse.json(
           { ok: false, error: "Playlist is private." },
           { status: 403, headers: NO_STORE },
         );
       }
+      if (
+        !meta.collaborative &&
+        auth.userId &&
+        meta.owner?.id &&
+        meta.owner.id !== auth.userId
+      ) {
+        return NextResponse.json(
+          {
+            ok: true,
+            connected: true,
+            restricted: true,
+            tracks: [],
+          },
+          { headers: NO_STORE },
+        );
+      }
     }
 
-    const res = await fetch(
-      `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}/tracks?limit=50`,
+    // Spotify Web API (Feb 2026+) replaced GET /playlists/{id}/tracks with /items
+    let res = await fetch(
+      `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}/items?limit=50`,
       { headers, cache: "no-store" },
     );
-    if (res.status === 403 || res.status === 401) {
+    if (res.status === 404) {
+      res = await fetch(
+        `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}/tracks?limit=50`,
+        { headers, cache: "no-store" },
+      );
+    }
+    if (res.status === 401) {
       return NextResponse.json(
         { ok: true, connected: true, needsReconnect: true, tracks: [] },
+        { headers: NO_STORE },
+      );
+    }
+    if (res.status === 403) {
+      return NextResponse.json(
+        {
+          ok: true,
+          connected: true,
+          restricted: true,
+          tracks: [],
+        },
         { headers: NO_STORE },
       );
     }
@@ -160,7 +208,7 @@ export async function GET(req: NextRequest) {
       );
     }
     const data = (await res.json()) as {
-      items?: Array<{ track?: RawTrackItem | null }>;
+      items?: Array<{ item?: RawTrackItem | null; track?: RawTrackItem | null }>;
     };
     return NextResponse.json(
       { ok: true, connected: true, tracks: mapTracks(data.items ?? []) },
@@ -204,7 +252,9 @@ export async function GET(req: NextRequest) {
       description?: string | null;
       public?: boolean;
       images?: Array<{ url?: string }>;
-      tracks?: { total?: number };
+      // Feb 2026+ Spotify Web API renamed `tracks` to `items` on playlist objects
+      items?: { total?: number } | null;
+      tracks?: { total?: number } | null;
       owner?: { display_name?: string };
       external_urls?: { spotify?: string };
     } | null>;
@@ -233,13 +283,19 @@ export async function GET(req: NextRequest) {
   for (const item of plData.items ?? []) {
     if (!item?.id || !item.name) continue;
     if (!isAdmin && item.public === false) continue;
+    const rawTotal =
+      typeof item.items?.total === "number"
+        ? item.items.total
+        : typeof item.tracks?.total === "number"
+          ? item.tracks.total
+          : null;
     playlists.push({
       id: item.id,
       uri: item.uri || `spotify:playlist:${item.id}`,
       name: item.name,
       description: (item.description || "").replace(/<[^>]+>/g, "").trim(),
       art: item.images?.[0]?.url ?? "",
-      trackCount: item.tracks?.total ?? 0,
+      trackCount: rawTotal,
       owner: item.owner?.display_name || auth.displayName || "",
       isPublic: Boolean(item.public),
       url: item.external_urls?.spotify ?? `https://open.spotify.com/playlist/${item.id}`,
