@@ -1327,6 +1327,7 @@ function WritingWorkspaceView() {
   const [turnDir, setTurnDir] = useState<-1 | 1>(1);
   const [wavePulse, setWavePulse] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [copiedEssayId, setCopiedEssayId] = useState<string | null>(null);
 
   useEffect(() => {
     const syncEssayFromUrl = () => {
@@ -1367,6 +1368,28 @@ function WritingWorkspaceView() {
     },
     [selectedId, currentIdx],
   );
+
+  const copyEssayLink = useCallback((essayId: string) => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("mode", "studio");
+    url.searchParams.set("space", "writing");
+    url.searchParams.set("essay", essayId);
+    url.hash = "";
+    const shareUrl = url.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}`,
+    );
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(shareUrl).catch(() => {});
+    }
+    setCopiedEssayId(essayId);
+    window.setTimeout(() => {
+      setCopiedEssayId((prev) => (prev === essayId ? null : prev));
+    }, 1800);
+  }, []);
 
   const themeVars = {
     "--writing-bg-light": current.bgLight,
@@ -1585,30 +1608,134 @@ function WritingWorkspaceView() {
             transition={{ duration: 0.32, ease: folioEase }}
             className="w-full max-w-[540px] space-y-7 pt-2 md:pt-8"
           >
-            {/* Letterpress Curtain Title Reveal */}
+            {/* Letterpress Curtain Title Reveal + Hover-revealed Share Link */}
             <header className="space-y-2">
-              <m.h1
-                initial={
-                  reduced
-                    ? false
-                    : {
-                        opacity: 0,
-                        clipPath: "inset(0 100% 0 0)",
-                      }
-                }
-                animate={
-                  reduced
-                    ? { opacity: 1 }
-                    : {
-                        opacity: 1,
-                        clipPath: "inset(0 0% 0 0)",
-                      }
-                }
-                transition={{ duration: 0.55, ease: folioEase }}
-                className="text-[1.75rem] font-normal leading-tight tracking-tight sm:text-[1.95rem]"
-              >
-                {current.title}
-              </m.h1>
+              <div className="group/title relative flex min-w-0 items-center">
+                <div
+                  className={`group/copy absolute -left-8 top-1/2 hidden w-8 -translate-y-1/2 pr-1 transition-opacity duration-150 focus-within:opacity-100 md:flex md:items-center ${
+                    copiedEssayId === current.id
+                      ? "opacity-100"
+                      : "opacity-0 group-hover/title:opacity-100"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => copyEssayLink(current.id)}
+                    aria-label={`Copy link to ${current.title}`}
+                    className="grid size-7 place-items-center rounded-md text-current/45 transition-colors hover:bg-current/[0.06] hover:text-current/85"
+                  >
+                    {copiedEssayId === current.id ? (
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 16 16"
+                        className="size-3.5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M3.5 8.5l3 3 6-7" />
+                      </svg>
+                    ) : (
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        className="size-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.9"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                      </svg>
+                    )}
+                  </button>
+                  <span
+                    role="status"
+                    className={`pointer-events-none absolute bottom-[calc(100%+7px)] left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#1c1c1e] px-2.5 py-1 text-[11.5px] font-medium text-white shadow-lg ${
+                      copiedEssayId === current.id
+                        ? "block"
+                        : "hidden group-hover/copy:block group-focus-within/copy:block"
+                    }`}
+                  >
+                    {copiedEssayId === current.id
+                      ? "Copied link!"
+                      : "Copy link to this article"}
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-[#1c1c1e]"
+                    />
+                  </span>
+                </div>
+
+                <m.h1
+                  initial={
+                    reduced
+                      ? false
+                      : {
+                          opacity: 0,
+                          clipPath: "inset(0 100% 0 0)",
+                        }
+                  }
+                  animate={
+                    reduced
+                      ? { opacity: 1 }
+                      : {
+                          opacity: 1,
+                          clipPath: "inset(0 0% 0 0)",
+                        }
+                  }
+                  transition={{ duration: 0.55, ease: folioEase }}
+                  className="min-w-0 text-[1.75rem] font-normal leading-tight tracking-tight sm:text-[1.95rem]"
+                >
+                  {current.title}
+                </m.h1>
+
+                {/* Compact mobile share-link button */}
+                <button
+                  type="button"
+                  onClick={() => copyEssayLink(current.id)}
+                  aria-label={`Copy link to ${current.title}`}
+                  title={
+                    copiedEssayId === current.id
+                      ? "Copied link!"
+                      : "Copy link to this article"
+                  }
+                  className="ml-2 grid size-7 shrink-0 place-items-center rounded-md text-current/45 transition-colors hover:bg-current/[0.06] hover:text-current/85 md:hidden"
+                >
+                  {copiedEssayId === current.id ? (
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 16 16"
+                      className="size-3.5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M3.5 8.5l3 3 6-7" />
+                    </svg>
+                  ) : (
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      className="size-3.5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                    </svg>
+                  )}
+                </button>
+              </div>
               <m.p
                 initial={reduced ? false : { opacity: 0, x: -6 }}
                 animate={{ opacity: 0.45, x: 0 }}
