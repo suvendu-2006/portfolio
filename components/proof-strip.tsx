@@ -21,10 +21,14 @@ function CountUp({ value, delay = 0 }: { value: string; delay?: number }) {
   const reduced = useReducedMotion();
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true, margin: "0px 0px -10% 0px" });
-  const [display, setDisplay] = useState(() => (reduced ? value : "0"));
+  const [display, setDisplay] = useState("0");
 
   useEffect(() => {
-    if (reduced || !inView || Number.isNaN(target)) return;
+    if (reduced) {
+      setDisplay(value);
+      return;
+    }
+    if (!inView || Number.isNaN(target)) return;
     let raf = 0;
     let timer = 0;
     const duration = 1400;
@@ -43,7 +47,7 @@ function CountUp({ value, delay = 0 }: { value: string; delay?: number }) {
       window.clearTimeout(timer);
       cancelAnimationFrame(raf);
     };
-  }, [inView, reduced, target, delay]);
+  }, [inView, reduced, target, delay, value]);
 
   return (
     <span ref={ref} className="tabular-nums">
