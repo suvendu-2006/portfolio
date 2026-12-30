@@ -53,9 +53,9 @@ function pickLatestStandaloneXPost(
 
   if (!standalone) {
     return {
-      text: "Guys, can someone tell me how to market the product you made?",
-      date: "Dec 8, 2026",
-      url: "https://x.com/subh792465",
+      text: "wow I just connected my x to my personal website",
+      date: "Dec 30, 2026",
+      url: "https://x.com/subh792465/status/2138273860726501401",
     };
   }
   return {
