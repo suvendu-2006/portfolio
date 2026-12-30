@@ -5,9 +5,11 @@ import { usePathname } from "next/navigation";
 import {
   getCustomPhotoIdFromScene,
   getStudioSettings,
+  getStudioSpace,
   hydrateStudioSettings,
   isFullPageBackdropActive,
   subscribeStudio,
+  subscribeStudioSpace,
   type StudioSettings,
   type StudioShaderId,
 } from "@/lib/scene-studio";
@@ -260,6 +262,9 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLSh
 export function SceneBackdrop() {
   const pathname = usePathname();
   const [settings, setSettings] = useState<StudioSettings>(() => getStudioSettings());
+  const [spaceId, setSpaceId] = useState<string>(() =>
+    typeof window === "undefined" ? "home" : getStudioSpace()
+  );
   const [customPhotos, setCustomPhotos] = useState<CustomPhoto[]>(() => getCustomPhotos());
   const [isLight, setIsLight] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -278,11 +283,14 @@ export function SceneBackdrop() {
   useEffect(() => {
     const { settings: initial } = hydrateStudioSettings();
     setSettings(initial);
+    setSpaceId(getStudioSpace());
     void hydrateCustomPhotos().then((rows) => setCustomPhotos(rows));
     const unsubStudio = subscribeStudio((next) => setSettings(next));
+    const unsubSpace = subscribeStudioSpace((nextSpace) => setSpaceId(nextSpace));
     const unsubPhotos = subscribeCustomPhotos((rows) => setCustomPhotos(rows));
     return () => {
       unsubStudio();
+      unsubSpace();
       unsubPhotos();
     };
   }, []);
@@ -307,7 +315,11 @@ export function SceneBackdrop() {
     "https://t8dgxtkdndohast0.public.blob.vercel-storage.com/studio/nastagio-ii.jpg";
 
   const activeFullPage = isFullPageBackdropActive(settings);
-  const shouldMount = settings.mode === "studio" && (activeFullPage || pathname !== "/");
+  const shouldMount =
+    settings.mode === "studio" &&
+    activeFullPage &&
+    pathname === "/" &&
+    spaceId === "home";
 
   // Initialize WebGL2 pipeline once while mounted
   useEffect(() => {
