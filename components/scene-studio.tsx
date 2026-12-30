@@ -48,6 +48,7 @@ import {
 import { socials } from "@/data/content";
 import { PERSONAL_HEADINGS } from "@/data/personal-life";
 import { LEFT_RAIL_HUBS, type SpaceSubItem } from "@/data/studio-spaces";
+import { SiteStarButton } from "@/components/site-star-button";
 
 type StudioTab = "wallpaper" | "column";
 
@@ -1424,6 +1425,7 @@ export function SceneStudio() {
           >
             {pathname === "/music" ? "Home" : "Music"}
           </Link>
+          <SiteStarButton variant="mobile" />
           <button
             type="button"
             onClick={toggleColumnPolarity}
@@ -1528,7 +1530,8 @@ export function SceneStudio() {
           </m.button>
         </div>
 
-        <div className="mt-auto flex flex-col items-center gap-1.5">
+        <div className="mt-auto flex flex-col items-center gap-2">
+          <SiteStarButton variant="rail" />
           <button
             type="button"
             onClick={() => updateStudioSettings({ mode: "classic" })}
