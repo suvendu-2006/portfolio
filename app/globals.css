@@ -1530,16 +1530,30 @@ html[data-studio-mode="studio"] main ~ footer {
     width: calc(100% - 1rem);
     max-width: calc(100vw - 1rem);
     overflow-x: clip;
+    /* No backdrop-filter on the 20,000px scrolling sheet on mobile: re-blurring
+       the full viewport over WebGL2 + snowfall every scroll pixel makes iOS/Android
+       scroll lag and feel sticky. Use a clean high-contrast frosted surface instead. */
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgb(var(--studio-custom-bg, 255 255 255) / 0.93);
+    background: rgb(var(--studio-custom-bg, 255 255 255) / max(var(--studio-sheet-alpha, 0.92), 0.92));
+    box-shadow: 0 18px 44px -20px rgb(0 0 0 / 0.24);
     transition: opacity 0.24s ease, transform 0.24s ease, background-color 0.2s ease, color 0.2s ease;
-    backdrop-filter: blur(min(var(--studio-sheet-blur, 14px), 8px)) saturate(118%);
-    -webkit-backdrop-filter: blur(min(var(--studio-sheet-blur, 14px), 8px)) saturate(118%);
+  }
+  html[data-studio-mode="studio"][data-studio-col-dark="true"] #main,
+  html[data-studio-mode="studio"][data-studio-col-dark="true"] main ~ footer {
+    background: rgb(var(--studio-custom-bg, 14 16 22) / 0.93);
+    background: rgb(var(--studio-custom-bg, 14 16 22) / max(var(--studio-sheet-alpha, 0.92), 0.92));
+    box-shadow: 0 18px 48px -20px rgb(0 0 0 / 0.52);
   }
   html[data-studio-mode="studio"] #main {
     margin-top: 0.625rem;
     border-radius: 20px 20px 0 0;
   }
   html[data-studio-mode="studio"][data-studio-space="home"] #main {
-    margin-top: clamp(380px, calc(100dvh - 216px), 700px);
+    /* Use 100svh (constant) instead of 100dvh so mobile address-bar collapse/expand
+       never shifts the reading column under the user's thumb while scrolling. */
+    margin-top: clamp(380px, calc(100svh - 216px), 700px);
   }
   html[data-studio-mode="studio"] main ~ footer {
     margin-bottom: max(5.25rem, calc(env(safe-area-inset-bottom) + 4.75rem));

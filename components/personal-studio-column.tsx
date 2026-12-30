@@ -262,7 +262,7 @@ function BookCoverGrid({
                   setActiveIdx(isOpen ? null : idx);
                 }}
                 onMouseEnter={() => setActiveIdx(idx)}
-                className="absolute right-2 top-2 inline-flex h-5 w-5 items-center justify-center rounded-full border border-white/25 bg-black/65 font-mono text-[10px] font-bold text-white backdrop-blur-sm transition-transform hover:scale-110 sm:right-2.5 sm:top-2.5 sm:h-4 sm:w-4 sm:text-[9px]"
+                className="absolute right-2 top-2 inline-flex h-5 w-5 items-center justify-center rounded-full border border-white/25 bg-black/75 font-mono text-[10px] font-bold text-white transition-transform hover:scale-110 sm:right-2.5 sm:top-2.5 sm:h-4 sm:w-4 sm:text-[9px]"
               >
                 i
               </button>

@@ -562,9 +562,12 @@ export function SceneStudio() {
     const measure = () => {
       raf = 0;
       if (activeSpace !== "home") {
-        setScrollTickIdx(0);
+        setScrollTickIdx((prev) => (prev === 0 ? prev : 0));
         return;
       }
+      // Left vertical tick ruler is hidden on mobile (<768px); skip forced layout
+      // reads & SceneStudio re-renders during mobile touch scrolling unless drawer is open.
+      if (window.innerWidth < 768 && !chaptersOpen) return;
       const line = window.innerHeight * 0.36;
       let curIdx = 0;
       for (let i = 0; i < PERSONAL_HEADINGS.length; i++) {
@@ -573,7 +576,7 @@ export function SceneStudio() {
           curIdx = i;
         }
       }
-      setScrollTickIdx(curIdx);
+      setScrollTickIdx((prev) => (prev === curIdx ? prev : curIdx));
     };
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(measure);
@@ -586,7 +589,7 @@ export function SceneStudio() {
       window.removeEventListener("resize", onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [settings.mode, pathname, activeSpace]);
+  }, [settings.mode, pathname, activeSpace, chaptersOpen]);
 
   // Gently keep active tick centered in resting ruler scroll without moving page scroll
   useEffect(() => {
@@ -1376,7 +1379,7 @@ export function SceneStudio() {
       </AnimatePresence>
 
       {/* Mobile Compact Bottom Bar (< md) */}
-      <div className="studio-chrome fixed inset-x-2.5 bottom-[max(0.6rem,env(safe-area-inset-bottom))] z-[60] flex items-center justify-between gap-1 rounded-2xl border border-line/85 bg-bg/95 px-2 py-1.5 shadow-xl backdrop-blur-2xl md:hidden">
+      <div className="studio-chrome fixed inset-x-2.5 bottom-[max(0.6rem,env(safe-area-inset-bottom))] z-[60] flex items-center justify-between gap-1 rounded-2xl border border-line/85 bg-bg/[0.97] px-2 py-1.5 shadow-xl md:hidden">
         <button
           type="button"
           onClick={() => updateStudioSettings({ mode: "classic" })}
