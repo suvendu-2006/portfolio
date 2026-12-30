@@ -2623,34 +2623,112 @@ function getArtLightboxUrl(rawUrl: string, isMobileView: boolean): string {
 }
 
 const preloadedArtUrls = new Set<string>();
-function preloadArtUrl(url: string) {
-  if (typeof window === "undefined" || !url || preloadedArtUrls.has(url)) return;
+const decodedOriginalUrls = new Set<string>();
+
+function preloadArtUrl(url: string, onDecoded?: () => void) {
+  if (typeof window === "undefined" || !url) return;
+  if (preloadedArtUrls.has(url)) {
+    if (decodedOriginalUrls.has(url)) onDecoded?.();
+    return;
+  }
   preloadedArtUrls.add(url);
   const img = new window.Image();
   img.decoding = "async";
   img.src = url;
   if (typeof img.decode === "function") {
-    img.decode().catch(() => {});
+    img
+      .decode()
+      .then(() => {
+        decodedOriginalUrls.add(url);
+        onDecoded?.();
+      })
+      .catch(() => {
+        // Fallback if decode rejects but image loaded
+        if (img.complete && img.naturalWidth > 0) {
+          decodedOriginalUrls.add(url);
+          onDecoded?.();
+        }
+      });
+  } else {
+    img.onload = () => {
+      decodedOriginalUrls.add(url);
+      onDecoded?.();
+    };
   }
+}
+
+function shouldFetchFullOriginal(): boolean {
+  if (typeof navigator === "undefined") return true;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return !conn?.saveData;
 }
 
 function ArtLightboxImage({
   art,
   fullUrl,
+  onOriginalReady,
 }: {
   art: CuratedArtwork;
   fullUrl: string;
+  onOriginalReady?: () => void;
 }) {
-  const imgRef = useRef<HTMLImageElement>(null);
-  const [hdLoaded, setHdLoaded] = useState(false);
+  const hdRef = useRef<HTMLImageElement>(null);
+  const origUrl = art.full;
+  const isDistinctOrig = origUrl !== fullUrl;
+  const [hdLoaded, setHdLoaded] = useState(() => decodedOriginalUrls.has(fullUrl));
+  const [origLoaded, setOrigLoaded] = useState(() =>
+    decodedOriginalUrls.has(origUrl)
+  );
+  const onReadyRef = useRef(onOriginalReady);
+  onReadyRef.current = onOriginalReady;
 
   useEffect(() => {
-    setHdLoaded(false);
-    const el = imgRef.current;
-    if (el && el.complete && el.naturalWidth > 0) {
+    const hdAlready = decodedOriginalUrls.has(fullUrl);
+    const origAlready = decodedOriginalUrls.has(origUrl);
+    setHdLoaded(hdAlready);
+    setOrigLoaded(origAlready);
+    const el = hdRef.current;
+    if (!hdAlready && el && el.complete && el.naturalWidth > 0) {
       setHdLoaded(true);
     }
-  }, [fullUrl]);
+    if (origAlready) {
+      onReadyRef.current?.();
+      return;
+    }
+    if (!isDistinctOrig || !shouldFetchFullOriginal()) return;
+
+    // Wait briefly so rapid swiping doesn't waste bandwidth on skipped originals,
+    // then upgrade seamlessly to 100% untouched archival 4K pixels.
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      const origImg = new window.Image();
+      origImg.decoding = "async";
+      origImg.src = origUrl;
+      const markReady = () => {
+        decodedOriginalUrls.add(origUrl);
+        if (!cancelled) {
+          setOrigLoaded(true);
+          onReadyRef.current?.();
+        }
+      };
+      if (typeof origImg.decode === "function") {
+        origImg
+          .decode()
+          .then(markReady)
+          .catch(() => {
+            if (origImg.complete && origImg.naturalWidth > 0) markReady();
+          });
+      } else {
+        origImg.onload = markReady;
+      }
+    }, 120);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [fullUrl, origUrl, isDistinctOrig]);
 
   const aspectRatio = `${Math.max(1, art.width)} / ${Math.max(1, art.height)}`;
 
@@ -2662,7 +2740,7 @@ function ArtLightboxImage({
         width: `min(82vw, calc(68vh * ${art.width} / ${Math.max(1, art.height)}))`,
       }}
     >
-      {/* Instant already-cached thumbnail so swiping never flashes blank black */}
+      {/* Tier 1 (0ms): already-cached local thumbnail — zero black screen */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={`${art.thumb}?v=hd`}
@@ -2670,22 +2748,34 @@ function ArtLightboxImage({
         aria-hidden="true"
         decoding="sync"
         className={`absolute inset-0 size-full object-contain transition-opacity duration-200 ${
-          hdLoaded ? "opacity-0" : "opacity-100"
+          hdLoaded || origLoaded ? "opacity-0" : "opacity-100"
         }`}
       />
-      {/* Optimized HD AVIF/WebP layer (exact Retina sharpness, 80-94% smaller) */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        ref={imgRef}
-        src={fullUrl}
-        alt={`${art.title} by ${art.artist}`}
-        decoding="async"
-        fetchPriority="high"
-        onLoad={() => setHdLoaded(true)}
-        className={`relative z-[1] size-full object-contain transition-opacity duration-200 ${
-          hdLoaded ? "opacity-100" : "opacity-0"
-        }`}
-      />
+      {/* Tier 2 (fast HD): preloaded AVIF/WebP preview (76-94% smaller) */}
+      {!origLoaded && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          ref={hdRef}
+          src={fullUrl}
+          alt={`${art.title} by ${art.artist}`}
+          decoding="async"
+          fetchPriority="high"
+          onLoad={() => setHdLoaded(true)}
+          className={`relative z-[1] size-full object-contain transition-opacity duration-200 ${
+            hdLoaded ? "opacity-100" : "opacity-0"
+          }`}
+        />
+      )}
+      {/* Tier 3 (100% original archival 4K): exact untouched pixels, zero quality loss */}
+      {origLoaded && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={origUrl}
+          alt={`${art.title} by ${art.artist}`}
+          decoding="sync"
+          className="relative z-[2] size-full object-contain"
+        />
+      )}
     </div>
   );
 }
@@ -2748,10 +2838,10 @@ function ArtGalleryView() {
     setActiveIdx((prev) => (prev === null ? null : (prev + 1) % totalWorks));
   }, [totalWorks]);
 
-  // Proactively preload & decode current + next 2 + previous 1 artworks while browsing lightbox
+  // Proactively preload & decode current + adjacent fast-HD previews (0ms swipe)
   useEffect(() => {
     if (activeIdx === null || totalWorks === 0) return;
-    const offsets = [0, 1, 2, -1];
+    const offsets = [0, 1, 2, -1, 3, -2];
     offsets.forEach((off) => {
       const idx = (activeIdx + off + totalWorks) % totalWorks;
       const item = CURATED_MUSEUM_PAINTINGS[idx];
@@ -2760,6 +2850,22 @@ function ArtGalleryView() {
       }
     });
   }, [activeIdx, totalWorks, isNarrowViewport]);
+
+  // After current painting finishes upgrading to 100% original 4K, quietly warm next 1 original
+  const handleOriginalReady = useCallback(() => {
+    if (activeIdx === null || totalWorks === 0 || !shouldFetchFullOriginal()) return;
+    const nextItem = CURATED_MUSEUM_PAINTINGS[(activeIdx + 1) % totalWorks];
+    if (!nextItem) return;
+    const warm = () => preloadArtUrl(nextItem.full);
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      win.requestIdleCallback(warm, { timeout: 600 });
+    } else {
+      window.setTimeout(warm, 200);
+    }
+  }, [activeIdx, totalWorks]);
 
   useEffect(() => {
     if (activeIdx === null) return;
@@ -2988,7 +3094,11 @@ function ArtGalleryView() {
                   onClick={(e) => e.stopPropagation()}
                   className="flex max-h-full max-w-full flex-col items-center text-center"
                 >
-                  <ArtLightboxImage art={activeArt} fullUrl={activeFullUrl} />
+                  <ArtLightboxImage
+                    art={activeArt}
+                    fullUrl={activeFullUrl}
+                    onOriginalReady={handleOriginalReady}
+                  />
 
                   <div className="flex flex-col items-center">
                     <p
