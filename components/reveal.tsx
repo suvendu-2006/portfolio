@@ -20,10 +20,10 @@ export function Reveal({
   return (
     <m.div
       className={className}
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0.01, y: 10 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "0px 0px -12% 0px" }}
-      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1], delay }}
+      viewport={{ once: true, amount: "some", margin: "120px 0px 120px 0px" }}
+      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1], delay: Math.min(delay, 0.12) }}
     >
       {children}
     </m.div>

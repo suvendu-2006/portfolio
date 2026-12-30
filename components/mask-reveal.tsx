@@ -37,7 +37,7 @@ export function MaskReveal({
           io.disconnect();
         }
       },
-      { rootMargin: "0px 0px -60px 0px" }
+      { rootMargin: "120px 0px 120px 0px" }
     );
     io.observe(el);
     return () => io.disconnect();
@@ -46,7 +46,7 @@ export function MaskReveal({
   return (
     <span ref={ref} className="block overflow-hidden pb-1">
       <span
-        className="block transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className="block transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
         style={{
           transform: shown ? "translateY(0%)" : "translateY(110%)",
           transitionDelay: `${delay}s`,

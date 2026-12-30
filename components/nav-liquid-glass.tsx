@@ -702,7 +702,6 @@ export function NavLiquidGlass({
     let cachedSkyEl: HTMLElement | null = null;
     const markScrollDirty = () => {
       if (stateRef.current.headerHidden) return;
-      const now = performance.now();
       if (!cachedSkyEl || !cachedSkyEl.isConnected) {
         cachedSkyEl = document.querySelector<HTMLElement>(".sky");
       }
@@ -710,7 +709,7 @@ export function NavLiquidGlass({
       if (heroOnly && lastHeroOnlyRef.current === true) {
         return;
       }
-      if (now - lastSceneCaptureRef.current >= 75 || heroOnly !== lastHeroOnlyRef.current) {
+      if (heroOnly !== lastHeroOnlyRef.current) {
         dirtySceneRef.current = true;
         wakeLoopRef.current?.();
       }
@@ -721,7 +720,7 @@ export function NavLiquidGlass({
           dirtySceneRef.current = true;
           wakeLoopRef.current?.();
         }
-      }, 95);
+      }, 140);
     };
     const markLayoutOnlyDirty = () => {
       dirtyLayoutRef.current = true;

@@ -538,12 +538,13 @@ function XHoverProfileCard({
   const following = meta?.user.following ?? 57;
   const followers = meta?.user.followers ?? 0;
   const tweets = meta?.user.tweets ?? 38;
-  const avatarUrl = !imgFailed && meta?.user.avatarUrl ? meta.user.avatarUrl : null;
+  const avatarUrl =
+    !imgFailed ? meta?.user.avatarUrl || `/api/x-profile?handle=${encodeURIComponent(handle)}` : null;
   const bannerUrl = meta?.user.bannerUrl || null;
   const recentPost = meta?.recentPost ?? {
-    text: "Most bugs disappear right after you explain your code out loud to nobody",
-    date: "Dec 29, 2026",
-    url: href,
+    text: "Guys, can someone tell me how to market the product you made?",
+    date: "Dec 8, 2026",
+    url: "https://x.com/subh792465/status/2130286791530033192",
   };
 
   return (
