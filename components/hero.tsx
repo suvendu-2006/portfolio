@@ -70,8 +70,6 @@ export function Hero() {
 
     const activeVideo = () => (themeLightRef.current ? day : aurora);
     const inactiveVideo = () => (themeLightRef.current ? aurora : day);
-    const isAuroraScene = () =>
-      (document.documentElement.dataset.studioScene ?? "aurora") === "aurora";
 
     const isHeroOnScreen = () => {
       const target = aurora || day;
@@ -112,12 +110,9 @@ export function Hero() {
         document.documentElement.dataset.studioMode !== "studio" &&
         document.visibilityState === "visible" &&
         document.documentElement.dataset.intro !== "pending" &&
-        isAuroraScene() &&
         isHeroOnScreen()
       ) {
         playEl(act);
-      } else if (act && !act.paused && !isAuroraScene()) {
-        act.pause();
       }
     };
 
@@ -177,14 +172,12 @@ export function Hero() {
           document.documentElement.dataset.intro === "done"
         ) {
           syncThemePlayback();
-        } else if (m.attributeName === "data-studio-scene") {
-          syncThemePlayback();
         }
       }
     });
     htmlObs.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme", "data-intro", "data-studio-scene"],
+      attributeFilter: ["data-theme", "data-intro"],
     });
 
     const onVisibility = () => {
