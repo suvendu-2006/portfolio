@@ -777,16 +777,16 @@ export function MusicPage() {
             {studioMode !== "studio" && <ThemeToggle />}
           </div>
         </div>
-      </header>
 
-      {adminOpen && (
-        <SpotifyAdminPanel
-          status={premiumStatus}
-          sdkReady={premiumPlayer.sdkReady}
-          onClose={() => setAdminOpen(false)}
-          onRefreshStatus={refreshPremiumStatus}
-        />
-      )}
+        {adminOpen && (
+          <SpotifyAdminPanel
+            status={premiumStatus}
+            sdkReady={premiumPlayer.sdkReady}
+            onClose={() => setAdminOpen(false)}
+            onRefreshStatus={refreshPremiumStatus}
+          />
+        )}
+      </header>
 
       <main className="mood-studio relative z-10 overflow-x-clip">
         {/* HERO — Now Spinning / Playlist Showcase */}

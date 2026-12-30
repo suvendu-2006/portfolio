@@ -442,19 +442,20 @@ export function SpotifyAdminPanel({
   }
 
   return (
-    <div className="border-b border-line/70 bg-panel/40">
+    <div className="border-t border-line/70 bg-panel/75 text-ink">
       <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs sm:px-8">
         {!status.authenticated ? (
           <form onSubmit={handleUnlock} className="flex flex-1 flex-wrap items-center gap-3">
-            <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-muted">
+            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-soft">
               Spotify Premium Admin
             </span>
             <input
               type="password"
+              autoFocus
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Admin passphrase…"
-              className="min-w-[180px] flex-1 border-0 border-b border-line bg-transparent px-0 py-1 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none sm:max-w-xs"
+              className="min-w-[180px] flex-1 border-0 border-b border-current/25 bg-transparent px-0 py-1 text-xs text-ink placeholder:text-current/55 focus:border-accent focus:outline-none sm:max-w-xs"
             />
             <button
               type="submit"
