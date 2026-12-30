@@ -477,8 +477,10 @@ async function refreshFromUpstream(
         }
       } else if (recentRes.status === 429) {
         const retryHeader = recentRes.headers.get("retry-after");
-        const parsed = retryHeader ? parseInt(retryHeader, 10) : 15;
-        const retrySec = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 30) : 15;
+        const parsed = retryHeader ? parseInt(retryHeader, 10) : 300;
+        const retrySec = Number.isFinite(parsed) && parsed > 0
+          ? Math.min(Math.max(parsed, 60), 6 * 3600)
+          : 300;
         rpRetryUntil = Date.now() + retrySec * 1000;
       }
     } catch (err) {

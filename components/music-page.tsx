@@ -516,13 +516,13 @@ export function MusicPage() {
 
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
-        void load(true);
+        void load(false);
       }
-    }, 10_000);
+    }, 30_000);
 
     const onFocus = () => {
       if (document.visibilityState === "visible") {
-        void load(true);
+        void load(false);
       }
     };
     window.addEventListener("focus", onFocus);
@@ -952,7 +952,9 @@ export function MusicPage() {
                   <span className="font-serif font-normal italic text-accent">goes</span>
                 </h2>
                 <p className="mt-3 max-w-lg text-sm text-soft sm:text-base">
-                  Recent stops straight from my Spotify history, in the order they came up. Tap any row to listen inside the player dock.
+                  {data?.historySource === "playlists"
+                    ? "Tracks from my Spotify playlists while recent-history sync cools down. Tap any row to listen inside the player dock."
+                    : "Recent stops straight from my Spotify history, in the order they came up. Tap any row to listen inside the player dock."}
                 </p>
               </div>
               {heroTrack && (

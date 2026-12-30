@@ -1,12 +1,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
+import { getRedisClient } from "@/lib/admin-auth";
 import { getValidSpotifyPlayerAuth } from "@/lib/spotify-player";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const NO_CACHE = { "Cache-Control": "no-store, max-age=0" };
+const REDIS_HISTORY_KEY = "shuv:music:history:v1";
+const REDIS_FALLBACK_KEY = "shuv:music:playlist_fallback:v1";
+const REDIS_RP_RETRY_KEY = "shuv:music:rp_retry_until:v1";
+const HISTORY_REFRESH_MS = 5 * 60_000;
+const FALLBACK_CACHE_TTL_SEC = 15 * 60;
+const HISTORY_CACHE_TTL_SEC = 7 * 24 * 3600;
 
 interface SpotifyImage {
   url: string;
@@ -63,11 +70,23 @@ export interface MusicPayload {
   regulars: RegularArtist[];
   lineup: Array<{ name: string; count: number; art: string; url: string }>;
   totalDurationMs: number;
+  historySource?: "history" | "playlists";
   updatedAt: number;
+}
+
+interface StoredHistory {
+  recentTracks: MusicTrack[];
+  regulars: RegularArtist[];
+  lineup: Array<{ name: string; count: number; art: string; url: string }>;
+  totalDurationMs: number;
+  savedAt: number;
+  source: "history" | "playlists";
 }
 
 let cachedToken: { token: string; expiry: number } | null = null;
 let cachedPayload: { at: number; data: MusicPayload } | null = null;
+let cachedHistory: StoredHistory | null = null;
+let rpRetryUntilMem = 0;
 let localCreds: Record<string, string> | null = null;
 
 function readEnvLocal(): Record<string, string> {
@@ -169,6 +188,130 @@ function mapTrack(
   };
 }
 
+function buildStats(
+  recentAll: Array<{ track: MusicTrack; artists: SpotifyArtist[] }>,
+  source: "history" | "playlists",
+): StoredHistory {
+  const seenTrackIds = new Set<string>();
+  const uniqueRecent: MusicTrack[] = [];
+  for (const row of recentAll) {
+    if (seenTrackIds.has(row.track.id)) continue;
+    seenTrackIds.add(row.track.id);
+    uniqueRecent.push(row.track);
+    if (uniqueRecent.length >= 12) break;
+  }
+
+  const artistStats = new Map<
+    string,
+    {
+      name: string;
+      count: number;
+      url: string;
+      art: string;
+      sampleTrack: { id: string; title: string; url: string };
+    }
+  >();
+
+  for (const row of recentAll) {
+    const primary = row.artists[0];
+    if (!primary?.name) continue;
+    const key = primary.name.toLowerCase();
+    const prev = artistStats.get(key);
+    if (prev) {
+      prev.count += 1;
+      if (!prev.art && row.track.art) prev.art = row.track.art;
+    } else {
+      artistStats.set(key, {
+        name: primary.name,
+        count: 1,
+        url: primary.external_urls?.spotify ?? row.track.url,
+        art: row.track.artLarge || row.track.art,
+        sampleTrack: {
+          id: row.track.id,
+          title: row.track.title,
+          url: row.track.url,
+        },
+      });
+    }
+  }
+
+  const sortedArtists = Array.from(artistStats.values()).sort((a, b) => b.count - a.count);
+  return {
+    recentTracks: uniqueRecent,
+    regulars: sortedArtists.slice(0, 5),
+    lineup: sortedArtists.slice(0, 8).map((a) => ({
+      name: a.name,
+      count: a.count,
+      art: a.art,
+      url: a.url,
+    })),
+    totalDurationMs: recentAll.reduce((acc, r) => acc + (r.track.durationMs || 0), 0),
+    savedAt: Date.now(),
+    source,
+  };
+}
+
+async function fetchOwnedPlaylistFallback(
+  headers: Record<string, string>,
+  ownerUserId?: string,
+): Promise<StoredHistory | null> {
+  const plRes = await fetchWithTimeout(
+    "https://api.spotify.com/v1/me/playlists?limit=20",
+    { headers },
+  ).catch(() => null);
+  if (!plRes || !plRes.ok) return null;
+  const plData = (await plRes.json().catch(() => null)) as {
+    items?: Array<{ id?: string; public?: boolean; owner?: { id?: string } } | null>;
+  } | null;
+
+  const candidates = (plData?.items ?? [])
+    .filter((p): p is { id: string; public?: boolean; owner?: { id?: string } } => {
+      if (!p?.id || p.public === false) return false;
+      if (ownerUserId && p.owner?.id) return p.owner.id === ownerUserId;
+      return true;
+    })
+    .slice(0, 5);
+
+  if (candidates.length === 0) return null;
+
+  const recentAll: Array<{ track: MusicTrack; artists: SpotifyArtist[] }> = [];
+  const results = await Promise.all(
+    candidates.map(async (pl) => {
+      let r = await fetchWithTimeout(
+        `https://api.spotify.com/v1/playlists/${encodeURIComponent(pl.id)}/items?limit=20`,
+        { headers },
+      ).catch(() => null);
+      if (r && r.status === 404) {
+        r = await fetchWithTimeout(
+          `https://api.spotify.com/v1/playlists/${encodeURIComponent(pl.id)}/tracks?limit=20`,
+          { headers },
+        ).catch(() => null);
+      }
+      if (!r || !r.ok) return [];
+      const j = (await r.json().catch(() => null)) as {
+        items?: Array<{ item?: SpotifyTrackObj | null; track?: SpotifyTrackObj | null }>;
+      } | null;
+      return Array.isArray(j?.items) ? j.items : [];
+    }),
+  );
+
+  for (const list of results) {
+    for (const entry of list) {
+      const raw = entry?.item ?? entry?.track;
+      if (!raw) continue;
+      const mapped = mapTrack(raw);
+      if (!mapped) continue;
+      recentAll.push({
+        track: mapped,
+        artists: Array.isArray(raw.artists) ? raw.artists : [],
+      });
+    }
+  }
+
+  if (recentAll.length === 0) return null;
+  return buildStats(recentAll, "playlists");
+}
+
 export async function GET(req: NextRequest) {
   const fresh = req.nextUrl.searchParams.get("fresh") === "1";
   const playerAuth = await getValidSpotifyPlayerAuth();
@@ -203,16 +346,49 @@ export async function GET(req: NextRequest) {
         refreshToken as string,
       ));
     const headers = { Authorization: `Bearer ${token}` };
+    const redis = getRedisClient();
+    const now = Date.now();
+
+    let storedHistory: StoredHistory | null = cachedHistory;
+    let storedFallback: StoredHistory | null = null;
+    let rpRetryUntil = rpRetryUntilMem;
+
+    if (redis) {
+      try {
+        const [rHist, rFall, rRetry] = await redis.mget<
+          [StoredHistory | null, StoredHistory | null, number | null]
+        >(REDIS_HISTORY_KEY, REDIS_FALLBACK_KEY, REDIS_RP_RETRY_KEY);
+        if (rHist && Array.isArray(rHist.recentTracks) && rHist.recentTracks.length > 0) {
+          storedHistory = rHist;
+          cachedHistory = rHist;
+        }
+        if (rFall && Array.isArray(rFall.recentTracks) && rFall.recentTracks.length > 0) {
+          storedFallback = rFall;
+        }
+        if (typeof rRetry === "number") {
+          rpRetryUntil = Math.max(rpRetryUntil, rRetry);
+          rpRetryUntilMem = rpRetryUntil;
+        }
+      } catch {
+        /* non-fatal */
+      }
+    }
+
+    const shouldFetchRecent =
+      now >= rpRetryUntil &&
+      (!storedHistory || now - storedHistory.savedAt >= (fresh ? 60_000 : HISTORY_REFRESH_MS));
 
     const [cpRes, rpRes] = await Promise.all([
       fetchWithTimeout(
         "https://api.spotify.com/v1/me/player/currently-playing?additional_types=track,episode",
         { headers }
       ).catch(() => null),
-      fetchWithTimeout(
-        "https://api.spotify.com/v1/me/player/recently-played?limit=50",
-        { headers }
-      ).catch(() => null),
+      shouldFetchRecent
+        ? fetchWithTimeout(
+            "https://api.spotify.com/v1/me/player/recently-played?limit=50",
+            { headers }
+          ).catch(() => null)
+        : Promise.resolve(null),
     ]);
 
     let nowPlaying: MusicTrack | null = null;
@@ -226,88 +402,78 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const recentAll: Array<{ track: MusicTrack; artists: SpotifyArtist[] }> = [];
-    if (rpRes && rpRes.ok) {
-      const rp = await rpRes.json().catch(() => null);
-      if (Array.isArray(rp?.items)) {
-        for (const entry of rp.items) {
-          const mapped = mapTrack(entry?.track, {
-            playedAt: typeof entry?.played_at === "string" ? entry.played_at : null,
-          });
-          if (mapped) {
-            recentAll.push({
-              track: mapped,
-              artists: Array.isArray(entry?.track?.artists) ? entry.track.artists : [],
+    let activeHistory: StoredHistory | null = storedHistory;
+
+    if (rpRes) {
+      if (rpRes.ok) {
+        const rp = await rpRes.json().catch(() => null);
+        const recentAll: Array<{ track: MusicTrack; artists: SpotifyArtist[] }> = [];
+        if (Array.isArray(rp?.items)) {
+          for (const entry of rp.items) {
+            const mapped = mapTrack(entry?.track, {
+              playedAt: typeof entry?.played_at === "string" ? entry.played_at : null,
             });
+            if (mapped) {
+              recentAll.push({
+                track: mapped,
+                artists: Array.isArray(entry?.track?.artists) ? entry.track.artists : [],
+              });
+            }
+          }
+        }
+        if (recentAll.length > 0) {
+          activeHistory = buildStats(recentAll, "history");
+          cachedHistory = activeHistory;
+          rpRetryUntilMem = 0;
+          if (redis) {
+            void Promise.all([
+              redis.set(REDIS_HISTORY_KEY, activeHistory, { ex: HISTORY_CACHE_TTL_SEC }),
+              redis.del(REDIS_RP_RETRY_KEY),
+            ]).catch(() => {});
+          }
+        }
+      } else if (rpRes.status === 429) {
+        const retryHeader = rpRes.headers.get("retry-after");
+        const parsed = retryHeader ? parseInt(retryHeader, 10) : 300;
+        const retrySec = Number.isFinite(parsed) && parsed > 0
+          ? Math.min(Math.max(parsed, 60), 6 * 3600)
+          : 300;
+        const until = Date.now() + retrySec * 1000;
+        rpRetryUntilMem = until;
+        if (redis) {
+          void redis.set(REDIS_RP_RETRY_KEY, until, { ex: retrySec }).catch(() => {});
+        }
+      }
+    }
+
+    // If Spotify's recently-played is cooling down (429) and we have no cached history yet,
+    // pull real tracks from the owner's public Spotify playlists so the page stays alive.
+    if (!activeHistory) {
+      if (storedFallback) {
+        activeHistory = storedFallback;
+      } else {
+        const fallback = await fetchOwnedPlaylistFallback(headers, playerAuth?.userId);
+        if (fallback) {
+          activeHistory = fallback;
+          if (redis) {
+            void redis
+              .set(REDIS_FALLBACK_KEY, fallback, { ex: FALLBACK_CACHE_TTL_SEC })
+              .catch(() => {});
           }
         }
       }
     }
 
-    // Deduplicate recent tracks for a crisp tracklist while keeping order
-    const seenTrackIds = new Set<string>();
-    const uniqueRecent: MusicTrack[] = [];
-    for (const row of recentAll) {
-      if (seenTrackIds.has(row.track.id)) continue;
-      seenTrackIds.add(row.track.id);
-      uniqueRecent.push(row.track);
-      if (uniqueRecent.length >= 12) break;
-    }
-
-    // Compute genuine artist frequency across all 50 recent plays
-    const artistStats = new Map<
-      string,
-      {
-        name: string;
-        count: number;
-        url: string;
-        art: string;
-        sampleTrack: { id: string; title: string; url: string };
-      }
-    >();
-
-    for (const row of recentAll) {
-      const primary = row.artists[0];
-      if (!primary?.name) continue;
-      const key = primary.name.toLowerCase();
-      const prev = artistStats.get(key);
-      if (prev) {
-        prev.count += 1;
-        if (!prev.art && row.track.art) prev.art = row.track.art;
-      } else {
-        artistStats.set(key, {
-          name: primary.name,
-          count: 1,
-          url: primary.external_urls?.spotify ?? row.track.url,
-          art: row.track.artLarge || row.track.art,
-          sampleTrack: {
-            id: row.track.id,
-            title: row.track.title,
-            url: row.track.url,
-          },
-        });
-      }
-    }
-
-    const sortedArtists = Array.from(artistStats.values()).sort((a, b) => b.count - a.count);
-    const regulars: RegularArtist[] = sortedArtists.slice(0, 5);
-    const lineup = sortedArtists.slice(0, 8).map((a) => ({
-      name: a.name,
-      count: a.count,
-      art: a.art,
-      url: a.url,
-    }));
-
-    const totalDurationMs = recentAll.reduce((acc, r) => acc + (r.track.durationMs || 0), 0);
-
+    const recentTracks = activeHistory?.recentTracks ?? [];
     const payload: MusicPayload = {
       ok: true,
       configured: true,
-      nowPlaying: nowPlaying ?? (uniqueRecent[0] ? { ...uniqueRecent[0], playing: false } : null),
-      recentTracks: uniqueRecent,
-      regulars,
-      lineup,
-      totalDurationMs,
+      nowPlaying: nowPlaying ?? (recentTracks[0] ? { ...recentTracks[0], playing: false } : null),
+      recentTracks,
+      regulars: activeHistory?.regulars ?? [],
+      lineup: activeHistory?.lineup ?? [],
+      totalDurationMs: activeHistory?.totalDurationMs ?? 0,
+      historySource: activeHistory?.source,
       updatedAt: Date.now(),
     };
 
