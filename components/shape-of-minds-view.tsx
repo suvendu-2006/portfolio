@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   DEFAULT_PAPER_SETTINGS,
   getTraitColor,
@@ -955,12 +956,12 @@ export function ShapeOfMindsView() {
       const rightReserve =
         isDesktop && rightDrawer !== "none" ? 360 : isDesktop ? 56 : 0;
       const originX = (cw - rightReserve) * (isDesktop ? 0.55 : 0.5) + s.pan.x;
-      const originY = ch * 0.5 + s.pan.y;
+      const originY = ch * (isDesktop ? 0.5 : 0.48) + s.pan.y;
       const effZoom =
         s.zoom *
         (isDesktop
           ? Math.max(0.68, Math.min(1.12, ch / 820))
-          : Math.max(0.42, Math.min(0.62, cw / 690)));
+          : Math.max(0.36, Math.min(0.52, cw / 760)));
 
       const proj = nodes.map((n) =>
         projectNode3D(n.x, n.y, n.z, spinRef.current, originX, originY, effZoom),
@@ -1061,31 +1062,40 @@ export function ShapeOfMindsView() {
         ctx.restore();
 
         // Serif specimen caption beside butterfly (strict weight 400, #3D372B)
-        const labelAlpha =
-          isHovered || isSelected || n.elevated
-            ? 1
-            : Math.max(isDesktop ? 0.22 : 0.38, nodeAlpha * 0.92);
-        ctx.save();
-        ctx.globalAlpha = labelAlpha;
-        ctx.font = `400 ${
-          isDesktop
-            ? isHovered || isSelected ? 15.5 : n.elevated ? 14.5 : 13
-            : isHovered || isSelected ? 12.5 : 10.5
-        }px ${SERIF_STACK}`;
-        ctx.fillStyle = INK;
-        ctx.textBaseline = "middle";
-        const labelX = p.px + spriteSize * 0.44 + (isDesktop ? 5 : 4);
-        ctx.fillText(n.mind.name, labelX, p.py + 1);
-        if (isHovered || isSelected) {
+        // On compact mobile screens, show labels for selected/hovered/elevated minds so names never pile up.
+        const showLabel = isDesktop || isHovered || isSelected || n.elevated;
+        if (showLabel) {
+          const labelAlpha =
+            isHovered || isSelected || n.elevated
+              ? 1
+              : Math.max(0.22, nodeAlpha * 0.92);
+          ctx.save();
+          ctx.globalAlpha = labelAlpha;
+          ctx.font = `400 ${
+            isDesktop
+              ? isHovered || isSelected ? 15.5 : n.elevated ? 14.5 : 13
+              : isHovered || isSelected ? 12.5 : 11
+          }px ${SERIF_STACK}`;
+          ctx.fillStyle = INK;
+          ctx.textBaseline = "middle";
           const tw = ctx.measureText(n.mind.name).width;
-          ctx.beginPath();
-          ctx.moveTo(labelX, p.py + (isDesktop ? 10 : 8));
-          ctx.lineTo(labelX + tw, p.py + (isDesktop ? 10 : 8));
-          ctx.strokeStyle = "rgba(61, 55, 43, 0.48)";
-          ctx.lineWidth = 0.85;
-          ctx.stroke();
+          const rawLabelX = p.px + spriteSize * 0.44 + (isDesktop ? 5 : 4);
+          const labelX = isDesktop
+            ? rawLabelX
+            : rawLabelX + tw > cw - 8
+              ? Math.max(8, p.px - spriteSize * 0.44 - 4 - tw)
+              : rawLabelX;
+          ctx.fillText(n.mind.name, labelX, p.py + 1);
+          if (isHovered || isSelected) {
+            ctx.beginPath();
+            ctx.moveTo(labelX, p.py + (isDesktop ? 10 : 8));
+            ctx.lineTo(labelX + tw, p.py + (isDesktop ? 10 : 8));
+            ctx.strokeStyle = "rgba(61, 55, 43, 0.48)";
+            ctx.lineWidth = 0.85;
+            ctx.stroke();
+          }
+          ctx.restore();
         }
-        ctx.restore();
       }
 
       ctx.restore();
@@ -1125,12 +1135,12 @@ export function ShapeOfMindsView() {
     const rightReserve =
       isDesktop && rightDrawer !== "none" ? 360 : isDesktop ? 56 : 0;
     const originX = (cw - rightReserve) * (isDesktop ? 0.55 : 0.5) + stateRef.current.pan.x;
-    const originY = ch * 0.5 + stateRef.current.pan.y;
+    const originY = ch * (isDesktop ? 0.5 : 0.48) + stateRef.current.pan.y;
     const effZoom =
       stateRef.current.zoom *
       (isDesktop
         ? Math.max(0.68, Math.min(1.12, ch / 820))
-        : Math.max(0.42, Math.min(0.62, cw / 690)));
+        : Math.max(0.36, Math.min(0.52, cw / 760)));
 
     let best: ShapeMind | null = null;
     let bestDist = 44;
@@ -1595,29 +1605,31 @@ export function ShapeOfMindsView() {
         </button>
       </div>
 
-      {/* Mobile backdrop for Paper Texture bottom sheet */}
-      {isMobile && rightDrawer === "paper" && (
-        <div
-          aria-hidden="true"
-          onClick={() => setRightDrawer("none")}
-          className="fixed inset-0 z-30 bg-black/25 md:hidden"
-        />
-      )}
-
-      {/* Right-Docked 320px Drawer on Desktop / Clean Bottom Sheet for Paper Texture on Mobile */}
-      {rightDrawer !== "none" && (!isMobile || rightDrawer === "paper") && (
-        <aside
-          aria-label={
-            rightDrawer === "paper"
-              ? "Paper texture customization"
-              : `${activeMind.name} profile`
-          }
-          className={
-            isMobile
-              ? "fixed inset-x-0 bottom-[max(4.6rem,calc(env(safe-area-inset-bottom)+4.1rem))] z-40 flex max-h-[70dvh] flex-col overflow-y-auto rounded-t-2xl border-t border-[#3D372B]/[0.18] bg-[#F5ECDA] px-5 py-5 text-[#3D372B] shadow-2xl"
-              : "fixed bottom-0 right-[52px] top-0 z-30 flex w-[320px] flex-col overflow-y-auto border-l border-[#3D372B]/[0.14] bg-[#F1E3C4]/95 px-5 py-6 text-[#3D372B] backdrop-blur-md"
-          }
-        >
+      {/* Right-Docked 320px Drawer on Desktop / Portaled Bottom Sheet on Mobile (escapes parent transform!) */}
+      {(() => {
+        if (rightDrawer === "none" || (isMobile && rightDrawer !== "paper")) return null;
+        const drawerNode = (
+          <>
+            {isMobile && rightDrawer === "paper" && (
+              <div
+                aria-hidden="true"
+                onClick={() => setRightDrawer("none")}
+                className="fixed inset-0 z-[64] bg-black/30 md:hidden"
+              />
+            )}
+            <aside
+              aria-label={
+                rightDrawer === "paper"
+                  ? "Paper texture customization"
+                  : `${activeMind.name} profile`
+              }
+              style={{ fontFamily: SERIF_STACK, fontWeight: 400 }}
+              className={
+                isMobile
+                  ? "fixed inset-x-2.5 bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.35rem))] z-[65] flex max-h-[68dvh] flex-col overflow-y-auto rounded-2xl border border-[#3D372B]/[0.18] bg-[#F5ECDA] px-5 py-5 text-[#3D372B] shadow-2xl"
+                  : "fixed bottom-0 right-[52px] top-0 z-30 flex w-[320px] flex-col overflow-y-auto border-l border-[#3D372B]/[0.14] bg-[#F1E3C4]/95 px-5 py-6 text-[#3D372B] backdrop-blur-md"
+              }
+            >
           {rightDrawer === "profile" ? (
             <div className="space-y-4">
               <div className="flex justify-end md:hidden">
@@ -1764,7 +1776,7 @@ export function ShapeOfMindsView() {
                         onChange={(e) =>
                           setPaper((p) => ({ ...p, baseColor: e.target.value }))
                         }
-                        className="w-[74px] rounded border border-[#3D372B]/15 bg-[#3D372B]/[0.04] px-2 py-0.5 text-[12px] uppercase text-[#3D372B]"
+                        className="w-[104px] rounded border border-[#3D372B]/15 bg-[#3D372B]/[0.04] px-2 py-1 font-mono text-[12px] uppercase text-[#3D372B] sm:w-[86px] sm:py-0.5"
                       />
                     </span>
                   </label>
@@ -1788,7 +1800,7 @@ export function ShapeOfMindsView() {
                         onChange={(e) =>
                           setPaper((p) => ({ ...p, foldColor: e.target.value }))
                         }
-                        className="w-[74px] rounded border border-[#3D372B]/15 bg-[#3D372B]/[0.04] px-2 py-0.5 text-[12px] uppercase text-[#3D372B]"
+                        className="w-[104px] rounded border border-[#3D372B]/15 bg-[#3D372B]/[0.04] px-2 py-1 font-mono text-[12px] uppercase text-[#3D372B] sm:w-[86px] sm:py-0.5"
                       />
                     </span>
                   </label>
@@ -1910,8 +1922,14 @@ export function ShapeOfMindsView() {
               </button>
             </div>
           )}
-        </aside>
-      )}
+            </aside>
+          </>
+        );
+        if (isMobile && typeof document !== "undefined") {
+          return createPortal(drawerNode, document.body);
+        }
+        return drawerNode;
+      })()}
 
       {/* Desktop Right-Most 52px Vertical Frosted Edge Control Rail */}
       <aside
