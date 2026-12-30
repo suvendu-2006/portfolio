@@ -914,16 +914,20 @@ export function hydrateStudioSettings(): { settings: StudioSettings; fromShare: 
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved) {
       const parsed = sanitizeStudioSettings(JSON.parse(saved));
+      const base: StudioSettings = {
+        ...parsed,
+        // Always open fresh page loads on Botticelli's Nastagio degli Onesti, II
+        // (visitors can still switch wallpapers during their active session).
+        scene: DEFAULT_STUDIO_SETTINGS.scene,
+      };
       const next =
         urlMode === "classic"
-          ? { ...parsed, mode: "classic" as const }
+          ? { ...base, mode: "classic" as const }
           : urlSpace || urlMode === "studio"
-            ? { ...parsed, mode: "studio" as const }
-            : parsed;
+            ? { ...base, mode: "studio" as const }
+            : base;
       memorySettings = next;
-      if (urlMode === "classic" && parsed.mode !== "classic") {
-        // Persist the explicit ?mode=classic switch so reloading the cleaned `/`
-        // URL doesn't snap back into Studio Mode. Preserve all other saved tweaks.
+      if (parsed.scene !== DEFAULT_STUDIO_SETTINGS.scene || (urlMode === "classic" && parsed.mode !== "classic")) {
         try {
           if (isDefaultStudioSettings(next)) {
             window.localStorage.removeItem(STORAGE_KEY);
