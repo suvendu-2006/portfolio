@@ -582,12 +582,23 @@ function projectNode3D(
   originX: number,
   originY: number,
   zoom: number,
+  compact = false,
 ) {
   const cosA = Math.cos(spinAngle);
   const sinA = Math.sin(spinAngle);
   const rx = x * cosA - z * sinA;
   const rz = x * sinA + z * cosA;
   const persp = 960 / Math.max(260, 960 - rz);
+  if (compact) {
+    // Re-proportion the tall desktop swarm into a balanced horizontal cloud
+    // that floats cleanly inside the mobile canvas with generous margins.
+    return {
+      px: originX + rx * 1.06 * zoom * persp,
+      py: originY + (y + 22) * 0.56 * zoom * persp,
+      rz,
+      persp,
+    };
+  }
   return {
     px: originX + rx * zoom * persp,
     py: originY + y * zoom * persp,
@@ -956,15 +967,15 @@ export function ShapeOfMindsView() {
       const rightReserve =
         isDesktop && rightDrawer !== "none" ? 360 : isDesktop ? 56 : 0;
       const originX = (cw - rightReserve) * (isDesktop ? 0.55 : 0.5) + s.pan.x;
-      const originY = ch * (isDesktop ? 0.5 : 0.48) + s.pan.y;
+      const originY = ch * 0.5 + s.pan.y;
       const effZoom =
         s.zoom *
         (isDesktop
           ? Math.max(0.68, Math.min(1.12, ch / 820))
-          : Math.max(0.36, Math.min(0.52, cw / 760)));
+          : Math.max(0.38, Math.min(0.56, Math.min(cw / 690, ch / 340))));
 
       const proj = nodes.map((n) =>
-        projectNode3D(n.x, n.y, n.z, spinRef.current, originX, originY, effZoom),
+        projectNode3D(n.x, n.y, n.z, spinRef.current, originX, originY, effZoom, !isDesktop),
       );
 
       const focusId = s.hoveredId ?? (s.activeTrait ? null : s.selectedId);
@@ -1032,8 +1043,18 @@ export function ShapeOfMindsView() {
         const isHovered = s.hoveredId === n.mind.id;
         const isSelected = s.selectedId === n.mind.id;
         const elevatedBump = n.elevated ? 1.14 : 1.0;
-        const scaleBump = (isHovered ? 1.25 : isSelected ? 1.14 : 1.0) * elevatedBump;
-        const spriteSize = 46 * n.mind.sizeScale * Math.max(0.75, effZoom * p.persp) * scaleBump;
+        const scaleBump = (
+          isHovered
+            ? 1.25
+            : isSelected
+              ? isDesktop ? 1.14 : 1.28
+              : 1.0
+        ) * elevatedBump;
+        const spriteSize =
+          (isDesktop ? 46 : 36) *
+          n.mind.sizeScale *
+          (isDesktop ? Math.max(0.75, effZoom * p.persp) : Math.max(0.62, p.persp * 0.85)) *
+          scaleBump;
 
         const flutter = s.playing
           ? 0.8 + 0.2 * Math.sin(simTime * n.flapSpeed * 3.1 + n.phase)
@@ -1061,40 +1082,65 @@ export function ShapeOfMindsView() {
         }
         ctx.restore();
 
-        // Serif specimen caption beside butterfly (strict weight 400, #3D372B)
-        // On compact mobile screens, show labels for selected/hovered/elevated minds so names never pile up.
-        const showLabel = isDesktop || isHovered || isSelected || n.elevated;
+        // Serif specimen caption:
+        // - Desktop: full constellation typography beside butterflies.
+        // - Mobile: single calm halo pill for ONLY the active/selected mind so wings & names never collide.
+        const showLabel = isDesktop ? true : isHovered || isSelected;
         if (showLabel) {
-          const labelAlpha =
-            isHovered || isSelected || n.elevated
-              ? 1
-              : Math.max(0.22, nodeAlpha * 0.92);
-          ctx.save();
-          ctx.globalAlpha = labelAlpha;
-          ctx.font = `400 ${
-            isDesktop
-              ? isHovered || isSelected ? 15.5 : n.elevated ? 14.5 : 13
-              : isHovered || isSelected ? 12.5 : 11
-          }px ${SERIF_STACK}`;
-          ctx.fillStyle = INK;
-          ctx.textBaseline = "middle";
-          const tw = ctx.measureText(n.mind.name).width;
-          const rawLabelX = p.px + spriteSize * 0.44 + (isDesktop ? 5 : 4);
-          const labelX = isDesktop
-            ? rawLabelX
-            : rawLabelX + tw > cw - 8
-              ? Math.max(8, p.px - spriteSize * 0.44 - 4 - tw)
-              : rawLabelX;
-          ctx.fillText(n.mind.name, labelX, p.py + 1);
-          if (isHovered || isSelected) {
+          if (isDesktop) {
+            const labelAlpha =
+              isHovered || isSelected || n.elevated
+                ? 1
+                : Math.max(0.22, nodeAlpha * 0.92);
+            ctx.save();
+            ctx.globalAlpha = labelAlpha;
+            ctx.font = `400 ${
+              isHovered || isSelected ? 15.5 : n.elevated ? 14.5 : 13
+            }px ${SERIF_STACK}`;
+            ctx.fillStyle = INK;
+            ctx.textBaseline = "middle";
+            const tw = ctx.measureText(n.mind.name).width;
+            const labelX = p.px + spriteSize * 0.44 + 5;
+            ctx.fillText(n.mind.name, labelX, p.py + 1);
+            if (isHovered || isSelected) {
+              ctx.beginPath();
+              ctx.moveTo(labelX, p.py + 10);
+              ctx.lineTo(labelX + tw, p.py + 10);
+              ctx.strokeStyle = "rgba(61, 55, 43, 0.48)";
+              ctx.lineWidth = 0.85;
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else {
+            ctx.save();
+            ctx.font = `400 12px ${SERIF_STACK}`;
+            ctx.textBaseline = "middle";
+            const tw = ctx.measureText(n.mind.name).width;
+            const padX = 9;
+            const pillW = tw + padX * 2;
+            const pillH = 22;
+            const cx = Math.max(pillW / 2 + 8, Math.min(cw - pillW / 2 - 8, p.px));
+            const rawCy = p.py + spriteSize * 0.46 + 15;
+            const cy = rawCy + pillH / 2 > ch - 8 ? p.py - spriteSize * 0.46 - 15 : rawCy;
+            const rx = cx - pillW / 2;
+            const ry = cy - pillH / 2;
+            const rad = pillH / 2;
             ctx.beginPath();
-            ctx.moveTo(labelX, p.py + (isDesktop ? 10 : 8));
-            ctx.lineTo(labelX + tw, p.py + (isDesktop ? 10 : 8));
-            ctx.strokeStyle = "rgba(61, 55, 43, 0.48)";
-            ctx.lineWidth = 0.85;
+            ctx.moveTo(rx + rad, ry);
+            ctx.arcTo(rx + pillW, ry, rx + pillW, ry + pillH, rad);
+            ctx.arcTo(rx + pillW, ry + pillH, rx, ry + pillH, rad);
+            ctx.arcTo(rx, ry + pillH, rx, ry, rad);
+            ctx.arcTo(rx, ry, rx + pillW, ry, rad);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(246, 239, 221, 0.94)";
+            ctx.fill();
+            ctx.strokeStyle = "rgba(61, 55, 43, 0.2)";
+            ctx.lineWidth = 0.8;
             ctx.stroke();
+            ctx.fillStyle = INK;
+            ctx.fillText(n.mind.name, rx + padX, cy + 0.5);
+            ctx.restore();
           }
-          ctx.restore();
         }
       }
 
@@ -1135,15 +1181,15 @@ export function ShapeOfMindsView() {
     const rightReserve =
       isDesktop && rightDrawer !== "none" ? 360 : isDesktop ? 56 : 0;
     const originX = (cw - rightReserve) * (isDesktop ? 0.55 : 0.5) + stateRef.current.pan.x;
-    const originY = ch * (isDesktop ? 0.5 : 0.48) + stateRef.current.pan.y;
+    const originY = ch * 0.5 + stateRef.current.pan.y;
     const effZoom =
       stateRef.current.zoom *
       (isDesktop
         ? Math.max(0.68, Math.min(1.12, ch / 820))
-        : Math.max(0.36, Math.min(0.52, cw / 760)));
+        : Math.max(0.38, Math.min(0.56, Math.min(cw / 690, ch / 340))));
 
     let best: ShapeMind | null = null;
-    let bestDist = 44;
+    let bestDist = isDesktop ? 44 : 34;
     for (const n of simRef.current) {
       const p = projectNode3D(
         n.x,
@@ -1153,8 +1199,9 @@ export function ShapeOfMindsView() {
         originX,
         originY,
         effZoom,
+        !isDesktop,
       );
-      const dx = Math.max(0, Math.abs(x - (p.px + 28)) - 28);
+      const dx = isDesktop ? Math.max(0, Math.abs(x - (p.px + 28)) - 28) : x - p.px;
       const dy = y - p.py;
       const d = Math.hypot(dx, dy);
       if (d < bestDist) {
@@ -1166,10 +1213,16 @@ export function ShapeOfMindsView() {
   }, [rightDrawer]);
 
   const activeMindId = hoveredId ?? selectedId;
-  const activeMind = useMemo(
-    () => minds.find((m) => m.id === activeMindId) ?? minds[0],
-    [minds, activeMindId],
+  const activeMindIdx = Math.max(
+    0,
+    minds.findIndex((m) => m.id === activeMindId),
   );
+  const activeMind = minds[activeMindIdx] ?? minds[0];
+  const stepMind = (delta: -1 | 1) => {
+    const nextIdx = (activeMindIdx + delta + minds.length) % minds.length;
+    setHoveredId(null);
+    setSelectedId(minds[nextIdx].id);
+  };
   const dimMeta = useMemo(
     () => SHAPE_DIMENSIONS.find((d) => d.id === dimension) ?? SHAPE_DIMENSIONS[0],
     [dimension],
@@ -1197,21 +1250,26 @@ export function ShapeOfMindsView() {
       {/* Top-Left Editorial Header & Dimensions Selector */}
       <section
         aria-label="Shape of Minds overview"
-        className="pointer-events-none relative z-20 border-b border-[#3D372B]/[0.1] bg-[#F1E3C4]/85 px-4 pb-3 pt-4 backdrop-blur-sm md:max-w-[440px] md:border-b-0 md:bg-transparent md:pb-0 md:pl-8 md:pr-4 md:pt-7 md:backdrop-blur-none"
+        className="pointer-events-none relative z-20 px-4 pb-2 pt-4 md:max-w-[440px] md:bg-transparent md:pb-0 md:pl-8 md:pr-4 md:pt-7"
       >
-        <h1 className="text-[1.65rem] font-normal leading-tight tracking-[-0.02em] text-[#3D372B] sm:text-[2.2rem]">
-          Shape of Minds
-        </h1>
-        <p className="mt-1.5 max-w-[330px] text-[13.5px] font-normal leading-[1.45] text-[#3D372B]/85 md:mt-2.5 md:text-[14px] md:text-[#3D372B]">
-          An attempt to visually map the commonality across the pioneering minds
-          of AI, engineering, and ancient thought.
+        <div className="flex items-baseline justify-between gap-3">
+          <h1 className="text-[1.5rem] font-normal leading-tight tracking-[-0.02em] text-[#3D372B] sm:text-[2.2rem]">
+            Shape of Minds
+          </h1>
+          <span className="shrink-0 font-mono text-[10.5px] tracking-[0.12em] text-[#3D372B]/50 md:hidden">
+            {String(activeMindIdx + 1).padStart(2, "0")} / {minds.length}
+          </span>
+        </div>
+        <p className="mt-1 max-w-[330px] text-[12.5px] font-normal leading-[1.45] text-[#3D372B]/72 md:mt-2.5 md:text-[14px] md:text-[#3D372B]">
+          Mapping the commonality across pioneering minds of AI, engineering,
+          and ancient thought.
         </p>
 
-        {/* Mobile: sleek single-row scrollable Dimensions pills */}
+        {/* Mobile: calm underlined serif Dimensions tabs (matches aged-paper museum feel) */}
         <div
           role="tablist"
           aria-label="Dimensions"
-          className="pointer-events-auto -mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden"
+          className="pointer-events-auto -mx-4 mt-2.5 flex gap-4 overflow-x-auto border-b border-[#3D372B]/[0.12] px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden"
         >
           {SHAPE_DIMENSIONS.map((dim) => {
             const active = dim.id === dimension;
@@ -1226,10 +1284,10 @@ export function ShapeOfMindsView() {
                   setSelectedId(dim.featuredMindId);
                   setActiveTrait(null);
                 }}
-                className={`shrink-0 rounded-full border px-3 py-1 text-[12.5px] font-normal transition-colors ${
+                className={`shrink-0 border-b-[1.5px] pb-2 text-[13px] font-normal transition-colors ${
                   active
-                    ? "border-[#3D372B] bg-[#3D372B] text-[#F6EFDD]"
-                    : "border-[#3D372B]/20 bg-[#F6EFDD]/80 text-[#3D372B]"
+                    ? "border-[#3D372B] text-[#3D372B]"
+                    : "border-transparent text-[#3D372B]/50 active:text-[#3D372B]"
                 }`}
               >
                 {dim.label}
@@ -1274,8 +1332,8 @@ export function ShapeOfMindsView() {
         </div>
       </section>
 
-      {/* Interactive Swarm Canvas (dedicated framed stage on mobile, full viewport on desktop) */}
-      <div className="relative z-10 h-[44dvh] min-h-[300px] max-h-[390px] w-full overflow-hidden border-b border-[#3D372B]/[0.12] md:static md:h-auto md:min-h-0 md:max-h-none md:overflow-visible md:border-b-0">
+      {/* Interactive Swarm Canvas (clean unobstructed stage on mobile, full viewport on desktop) */}
+      <div className="relative z-10 h-[34dvh] min-h-[250px] max-h-[300px] w-full overflow-hidden md:static md:h-auto md:min-h-0 md:max-h-none md:overflow-visible">
         <canvas
           ref={canvasRef}
           onPointerDown={(e) => {
@@ -1328,14 +1386,30 @@ export function ShapeOfMindsView() {
           }}
           className="h-full w-full touch-none md:fixed md:inset-0 md:z-10"
         />
+      </div>
 
-        {/* Mobile Floating Stage Controls (replaces cramped vertical right rail on phones) */}
-        <div className="pointer-events-auto absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 rounded-full border border-[#3D372B]/[0.18] bg-[#F6EFDD]/95 px-1.5 py-1 shadow-sm backdrop-blur-sm md:hidden">
+      {/* Mobile Calm Utility Bar (below the canvas — zero overlap with butterfly wings!) */}
+      <div className="relative z-20 flex items-center justify-between gap-2 border-y border-[#3D372B]/[0.12] px-4 py-1.5 text-[#3D372B] md:hidden">
+        <span className="truncate text-[11.5px] italic text-[#3D372B]/65">
+          {activeTrait
+            ? `Filtering: ${activeTrait}`
+            : "Tap any butterfly · drag to pan"}
+        </span>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {activeTrait && (
+            <button
+              type="button"
+              onClick={() => setActiveTrait(null)}
+              className="mr-1 rounded-full px-2 py-0.5 text-[11px] underline underline-offset-2 opacity-75"
+            >
+              Clear
+            </button>
+          )}
           <button
             type="button"
             aria-label={playing ? "Pause swarm motion" : "Play swarm motion"}
             onClick={() => setPlaying((p) => !p)}
-            className="grid size-7 place-items-center rounded-full text-[#3D372B] active:bg-[#3D372B]/10"
+            className="grid size-8 place-items-center rounded-full text-[#3D372B]/80 active:bg-[#3D372B]/10"
           >
             {playing ? (
               <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden="true">
@@ -1352,7 +1426,7 @@ export function ShapeOfMindsView() {
             type="button"
             aria-label="Reset view"
             onClick={resetView}
-            className="grid size-7 place-items-center rounded-full text-[#3D372B] active:bg-[#3D372B]/10"
+            className="grid size-8 place-items-center rounded-full text-[#3D372B]/80 active:bg-[#3D372B]/10"
           >
             <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
               <path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8" strokeLinecap="round" strokeLinejoin="round" />
@@ -1361,29 +1435,15 @@ export function ShapeOfMindsView() {
           </button>
           <button
             type="button"
-            aria-label="Zoom out"
-            onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.15).toFixed(2))))}
-            className="grid size-7 place-items-center rounded-full text-[15px] text-[#3D372B] active:bg-[#3D372B]/10"
-          >
-            −
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom in"
-            onClick={() => setZoom((z) => Math.min(1.85, Number((z + 0.15).toFixed(2))))}
-            className="grid size-7 place-items-center rounded-full text-[15px] text-[#3D372B] active:bg-[#3D372B]/10"
-          >
-            +
-          </button>
-          <button
-            type="button"
             aria-label="Customize paper texture"
             aria-pressed={rightDrawer === "paper"}
             onClick={() =>
               setRightDrawer((prev) => (prev === "paper" ? "none" : "paper"))
             }
-            className={`grid size-7 place-items-center rounded-full text-[#3D372B] transition-colors ${
-              rightDrawer === "paper" ? "bg-[#3D372B] text-[#F6EFDD]" : "active:bg-[#3D372B]/10"
+            className={`grid size-8 place-items-center rounded-full transition-colors ${
+              rightDrawer === "paper"
+                ? "bg-[#3D372B] text-[#F6EFDD]"
+                : "text-[#3D372B]/80 active:bg-[#3D372B]/10"
             }`}
           >
             <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
@@ -1394,18 +1454,117 @@ export function ShapeOfMindsView() {
             </svg>
           </button>
         </div>
-
-        <p className="pointer-events-none absolute bottom-3 left-3 z-20 rounded-full bg-[#F6EFDD]/85 px-2.5 py-0.5 text-[10.5px] text-[#3D372B]/75 backdrop-blur-sm md:hidden">
-          Tap a butterfly · Drag to pan
-        </p>
       </div>
 
-      {/* Mobile Content Flow: Traits Filter Strip + Solid Readable Mind Profile Card */}
-      <div className="relative z-20 space-y-4 px-3 pb-[max(6.2rem,calc(env(safe-area-inset-bottom)+5.2rem))] pt-3 md:hidden">
-        {/* Scrollable Shared Traits Filter Pills */}
-        <div>
-          <p className="mb-1.5 px-1 text-[11.5px] uppercase tracking-[0.08em] text-[#3D372B]/65">
-            Shared traits · {dimMeta.label}
+      {/* Mobile Content Flow: Open Editorial Mind Profile + Prev/Next Stepper + Shared Traits */}
+      <div className="relative z-20 space-y-5 px-4 pb-[max(6.2rem,calc(env(safe-area-inset-bottom)+5.2rem))] pt-4 md:hidden">
+        {/* Selected Mind Profile — Open Editorial Layout on Parchment */}
+        <article className="space-y-3.5">
+          {/* Quiet Prev / Next Mind Stepper for effortless one-thumb browsing */}
+          <div className="flex items-center justify-between gap-2 text-[12px] text-[#3D372B]/70">
+            <button
+              type="button"
+              onClick={() => stepMind(-1)}
+              aria-label="Previous mind"
+              className="inline-flex items-center gap-1 rounded-md py-1 pr-2 active:bg-[#3D372B]/[0.06]"
+            >
+              <span aria-hidden="true">‹</span>
+              <span>Prev</span>
+            </button>
+            <span className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-[#3D372B]/55">
+              {dimMeta.label}
+            </span>
+            <button
+              type="button"
+              onClick={() => stepMind(1)}
+              aria-label="Next mind"
+              className="inline-flex items-center gap-1 rounded-md py-1 pl-2 active:bg-[#3D372B]/[0.06]"
+            >
+              <span>Next</span>
+              <span aria-hidden="true">›</span>
+            </button>
+          </div>
+
+          <div className="flex items-start gap-3.5">
+            <div className="w-[84px] shrink-0">
+              <MindPortraitFrame mind={activeMind} />
+            </div>
+            <div className="min-w-0 flex-1 space-y-0.5 pt-0.5">
+              <h2 className="text-[1.32rem] font-normal leading-tight tracking-[-0.015em] text-[#3D372B]">
+                {activeMind.name}
+              </h2>
+              <p className="text-[12.5px] leading-snug text-[#3D372B]/75">
+                {activeMind.dates}
+              </p>
+              <p className="text-[12.5px] leading-snug text-[#3D372B]/70">
+                {activeMind.role}
+              </p>
+            </div>
+          </div>
+
+          <p className="text-[14px] leading-[1.64] text-[#3D372B]/95">
+            {mindEntry.note}
+          </p>
+
+          <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 pt-0.5">
+            {mindEntry.traits.map((trait) => {
+              const color = getTraitColor(trait);
+              const matching = activeTrait === trait;
+              return (
+                <button
+                  key={trait}
+                  type="button"
+                  onClick={() =>
+                    setActiveTrait((prev) => (prev === trait ? null : trait))
+                  }
+                  className={`inline-flex items-center gap-1.5 text-[12.5px] ${
+                    matching
+                      ? "underline decoration-[#3D372B] underline-offset-4"
+                      : "text-[#3D372B]/85"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: color }}
+                  />
+                  <span>{trait}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#3D372B]/[0.12] pt-3 text-[12px] text-[#3D372B]/80">
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              {mindEntry.sources.map((src) => (
+                <a
+                  key={src.url}
+                  href={src.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline decoration-[#3D372B]/30 underline-offset-4"
+                >
+                  {src.label}
+                </a>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => openPersonMarkdownDoc(activeMind.id)}
+              className="underline decoration-[#3D372B]/45 underline-offset-4"
+            >
+              {activeMind.id}.md ↗
+            </button>
+          </div>
+        </article>
+
+        {/* Shared Traits Index — tucked calmly beneath the profile */}
+        <section
+          aria-label="Traits shared across minds"
+          className="border-t border-[#3D372B]/[0.12] pt-4"
+        >
+          <p className="mb-2 text-[12px] text-[#3D372B]/65">
+            Traits shared across minds in {dimMeta.label}
           </p>
           <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {traitCounts.map((item) => {
@@ -1420,104 +1579,21 @@ export function ShapeOfMindsView() {
                   className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition-colors ${
                     active
                       ? "border-[#3D372B] bg-[#3D372B] text-[#F6EFDD]"
-                      : "border-[#3D372B]/18 bg-[#F6EFDD] text-[#3D372B]"
+                      : "border-[#3D372B]/18 bg-[#F6EFDD]/75 text-[#3D372B]"
                   }`}
                 >
                   <span
                     aria-hidden="true"
-                    className="size-2 shrink-0 rounded-full"
+                    className="size-1.5 shrink-0 rounded-full"
                     style={{ backgroundColor: item.color }}
                   />
                   <span>{item.trait}</span>
-                  <span className="opacity-60 tabular-nums">{item.count}</span>
+                  <span className="tabular-nums opacity-60">{item.count}</span>
                 </button>
               );
             })}
           </div>
-        </div>
-
-        {/* Selected Mind Profile Card — Solid Opaque Parchment (zero bleed-through) */}
-        <article className="space-y-4 rounded-2xl border border-[#3D372B]/[0.16] bg-[#F6EFDD] p-5 shadow-sm">
-          <div className="flex items-start gap-4">
-            <div className="w-[104px] shrink-0">
-              <MindPortraitFrame mind={activeMind} />
-            </div>
-            <div className="min-w-0 flex-1 space-y-1 pt-0.5">
-              <p className="text-[10.5px] uppercase tracking-[0.12em] text-[#3D372B]/60">
-                Selected mind
-              </p>
-              <h2 className="text-[1.28rem] font-normal leading-tight tracking-[-0.01em] text-[#3D372B]">
-                {activeMind.name}
-              </h2>
-              <p className="text-[12.5px] leading-snug text-[#3D372B]/80">
-                {activeMind.dates}
-              </p>
-              <p className="text-[12.5px] leading-snug text-[#3D372B]/75">
-                {activeMind.role}
-              </p>
-            </div>
-          </div>
-
-          <p className="text-[14px] leading-[1.62] text-[#3D372B]">
-            {mindEntry.note}
-          </p>
-
-          <div className="space-y-2 border-t border-[#3D372B]/[0.12] pt-3">
-            <p className="text-[12px] uppercase tracking-[0.08em] text-[#3D372B]/65">
-              {dimMeta.label} traits
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {mindEntry.traits.map((trait) => {
-                const color = getTraitColor(trait);
-                const matching = activeTrait === trait;
-                return (
-                  <button
-                    key={trait}
-                    type="button"
-                    onClick={() =>
-                      setActiveTrait((prev) => (prev === trait ? null : trait))
-                    }
-                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] ${
-                      matching
-                        ? "border-[#3D372B] bg-[#3D372B] text-[#F6EFDD]"
-                        : "border-[#3D372B]/15 bg-[#EFE6D0]/70 text-[#3D372B]"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: color }}
-                    />
-                    <span>{trait}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#3D372B]/[0.12] pt-3 text-[12.5px]">
-            <div className="flex flex-wrap gap-x-3 gap-y-1">
-              {mindEntry.sources.map((src) => (
-                <a
-                  key={src.url}
-                  href={src.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline decoration-[#3D372B]/35 underline-offset-4"
-                >
-                  {src.label} ↗
-                </a>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => openPersonMarkdownDoc(activeMind.id)}
-              className="font-medium underline decoration-[#3D372B]/50 underline-offset-4"
-            >
-              {activeMind.id}.md ↗
-            </button>
-          </div>
-        </article>
+        </section>
       </div>
 
       {/* Desktop Bottom-Left Trait Frequency Legend */}
@@ -1730,8 +1806,12 @@ export function ShapeOfMindsView() {
               </div>
             </div>
           ) : (
-            <div className="flex h-full flex-col justify-between gap-4">
-              <div className="space-y-3">
+            <div className="flex h-full flex-col justify-between gap-3 md:gap-4">
+              <div className="space-y-2.5 md:space-y-3">
+                <div
+                  aria-hidden="true"
+                  className="mx-auto mb-1 h-1 w-9 rounded-full bg-[#3D372B]/20 md:hidden"
+                />
                 <div className="flex items-center justify-between pb-1">
                   <h2 className="text-[16px] font-normal text-[#3D372B]">
                     Paper texture
