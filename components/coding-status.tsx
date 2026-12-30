@@ -94,8 +94,10 @@ export function CodingStatus() {
 
   useEffect(() => {
     loadWaka();
-    // Fast 15-second re-poll when page is open
-    const id = window.setInterval(loadWaka, 15000);
+    // Fast 15-second re-poll when tab is visible
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") loadWaka();
+    }, 15000);
 
     const onFocusOrVisible = () => {
       if (document.visibilityState === "visible") {
@@ -157,7 +159,9 @@ export function CodingStatus() {
     };
 
     loadGithub();
-    const id = window.setInterval(loadGithub, 60000);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") loadGithub();
+    }, 60000);
 
     const onFocusOrVisible = () => {
       if (document.visibilityState === "visible") {
@@ -213,7 +217,7 @@ export function CodingStatus() {
           <span
             className={`size-2 shrink-0 rounded-full ${
               github.commitsToday > 0 || (github.lastPushHoursAgo !== null && github.lastPushHoursAgo < 3)
-                ? "animate-pulse bg-accent shadow-[0_0_8px_rgba(var(--accent-rgb),0.6)]"
+                ? "animate-pulse bg-accent shadow-[0_0_8px_rgb(var(--accent)/0.6)]"
                 : github.lastPushHoursAgo !== null && github.lastPushHoursAgo < 24
                   ? "bg-accent/70"
                   : "bg-muted"

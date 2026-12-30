@@ -18,8 +18,21 @@ export function LocalTime() {
         }).format(new Date())
       );
     fmt();
-    const id = setInterval(fmt, 1000);
-    return () => clearInterval(id);
+    let id = window.setInterval(fmt, 1000);
+    const onVis = () => {
+      if (document.visibilityState === "hidden") {
+        window.clearInterval(id);
+        id = 0;
+      } else if (!id) {
+        fmt();
+        id = window.setInterval(fmt, 1000);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      if (id) window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, []);
 
   return (
