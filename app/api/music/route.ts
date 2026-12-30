@@ -11,9 +11,48 @@ const NO_CACHE = { "Cache-Control": "no-store, max-age=0" };
 const REDIS_HISTORY_KEY = "shuv:music:history:v1";
 const REDIS_FALLBACK_KEY = "shuv:music:playlist_fallback:v1";
 const REDIS_RP_RETRY_KEY = "shuv:music:rp_retry_until:v1";
+const REDIS_LAST_FULL_KEY = "shuv:music:last_full_track:v1";
+const REDIS_SPOTIFY_LAST_KEY = "shuv:spotify:last_track";
 const HISTORY_REFRESH_MS = 5 * 60_000;
 const FALLBACK_CACHE_TTL_SEC = 15 * 60;
 const HISTORY_CACHE_TTL_SEC = 7 * 24 * 3600;
+
+interface SharedSpotifyLastTrack {
+  title?: string | null;
+  artist?: string | null;
+  art?: string;
+  url?: string;
+  durationMs?: number | null;
+}
+
+function trackFromSharedLast(
+  last: SharedSpotifyLastTrack | null | undefined,
+): MusicTrack | null {
+  if (!last?.title) return null;
+  const url = last.url || "https://open.spotify.com";
+  const idMatch = /\/track\/([A-Za-z0-9]+)/.exec(url);
+  const id = idMatch?.[1] || `${last.title}-${last.artist ?? ""}`;
+  const rawArt = last.art || "";
+  const artLarge = rawArt.includes("ab67616d00004851")
+    ? rawArt.replace("ab67616d00004851", "ab67616d0000b273")
+    : rawArt;
+  const art = rawArt.includes("ab67616d00004851")
+    ? rawArt.replace("ab67616d00004851", "ab67616d00001e02")
+    : rawArt;
+  return {
+    id,
+    title: last.title,
+    artist: last.artist || "",
+    album: "",
+    art,
+    artLarge,
+    url,
+    durationMs: typeof last.durationMs === "number" ? last.durationMs : 0,
+    playedAt: null,
+    playing: false,
+    progressMs: null,
+  };
+}
 
 interface SpotifyImage {
   url: string;
@@ -351,13 +390,27 @@ export async function GET(req: NextRequest) {
 
     let storedHistory: StoredHistory | null = cachedHistory;
     let storedFallback: StoredHistory | null = null;
+    let storedLastFull: MusicTrack | null = null;
+    let sharedSpotifyLast: SharedSpotifyLastTrack | null = null;
     let rpRetryUntil = rpRetryUntilMem;
 
     if (redis) {
       try {
-        const [rHist, rFall, rRetry] = await redis.mget<
-          [StoredHistory | null, StoredHistory | null, number | null]
-        >(REDIS_HISTORY_KEY, REDIS_FALLBACK_KEY, REDIS_RP_RETRY_KEY);
+        const [rHist, rFall, rRetry, rLastFull, rSpotifyLast] = await redis.mget<
+          [
+            StoredHistory | null,
+            StoredHistory | null,
+            number | null,
+            MusicTrack | null,
+            SharedSpotifyLastTrack | null,
+          ]
+        >(
+          REDIS_HISTORY_KEY,
+          REDIS_FALLBACK_KEY,
+          REDIS_RP_RETRY_KEY,
+          REDIS_LAST_FULL_KEY,
+          REDIS_SPOTIFY_LAST_KEY,
+        );
         if (rHist && Array.isArray(rHist.recentTracks) && rHist.recentTracks.length > 0) {
           storedHistory = rHist;
           cachedHistory = rHist;
@@ -368,6 +421,12 @@ export async function GET(req: NextRequest) {
         if (typeof rRetry === "number") {
           rpRetryUntil = Math.max(rpRetryUntil, rRetry);
           rpRetryUntilMem = rpRetryUntil;
+        }
+        if (rLastFull?.title) {
+          storedLastFull = rLastFull;
+        }
+        if (rSpotifyLast?.title) {
+          sharedSpotifyLast = rSpotifyLast;
         }
       } catch {
         /* non-fatal */
@@ -399,6 +458,11 @@ export async function GET(req: NextRequest) {
           playing: Boolean(cp.is_playing),
           progressMs: typeof cp.progress_ms === "number" ? cp.progress_ms : null,
         });
+        if (nowPlaying && redis) {
+          void redis
+            .set(REDIS_LAST_FULL_KEY, { ...nowPlaying, playing: false, progressMs: null }, { ex: HISTORY_CACHE_TTL_SEC })
+            .catch(() => {});
+        }
       }
     }
 
@@ -465,10 +529,19 @@ export async function GET(req: NextRequest) {
     }
 
     const recentTracks = activeHistory?.recentTracks ?? [];
+    const fromSharedLast = trackFromSharedLast(sharedSpotifyLast);
+    const persistedHero =
+      storedLastFull && (!fromSharedLast || storedLastFull.url === fromSharedLast.url)
+        ? { ...storedLastFull, playing: false, progressMs: null }
+        : fromSharedLast ??
+          (storedLastFull ? { ...storedLastFull, playing: false, progressMs: null } : null);
     const payload: MusicPayload = {
       ok: true,
       configured: true,
-      nowPlaying: nowPlaying ?? (recentTracks[0] ? { ...recentTracks[0], playing: false } : null),
+      nowPlaying:
+        nowPlaying ??
+        persistedHero ??
+        (recentTracks[0] ? { ...recentTracks[0], playing: false } : null),
       recentTracks,
       regulars: activeHistory?.regulars ?? [],
       lineup: activeHistory?.lineup ?? [],
