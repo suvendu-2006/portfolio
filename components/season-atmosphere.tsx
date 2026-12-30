@@ -291,8 +291,16 @@ function bakeEmber(coreRgb: string, glowRgb: string): HTMLCanvasElement {
   return c;
 }
 
-async function buildTilesForSeason(season: ActiveSeason, isLight: boolean): Promise<ThemeTiles> {
-  const scale = typeof window !== "undefined" ? Math.min(1.5, Math.max(1, window.devicePixelRatio || 1)) : 1;
+async function buildTilesForSeason(
+  season: ActiveSeason,
+  isLight: boolean,
+  isCompact = false
+): Promise<ThemeTiles> {
+  const scale = isCompact
+    ? 1
+    : typeof window !== "undefined"
+      ? Math.min(1.5, Math.max(1, window.devicePixelRatio || 1))
+      : 1;
 
   if (season === "winter") {
     const s = isLight
@@ -328,21 +336,25 @@ async function buildTilesForSeason(season: ActiveSeason, isLight: boolean): Prom
           stampSeamless(ctx, tilePx, sprite, rand() * tilePx, rand() * tilePx, sz, rand() * Math.PI * 2, alpha);
         }
       }),
-      buildPlaneUrl(520, 319, scale, (ctx, tilePx, sc, rand) => {
-        for (let i = 0; i < 38; i++) {
-          const r = rand();
-          const sprite = r < 0.55 ? s.powder : r < 0.82 ? s.spark : s.star;
-          const sz = (sprite === s.star ? 7.0 + rand() * 4.5 : sprite === s.spark ? 5.2 + rand() * 3.2 : 3.4 + rand() * 2.6) * sc;
-          const alpha = sprite === s.star ? 0.32 + rand() * 0.22 : 0.24 + rand() * 0.22;
-          stampSeamless(ctx, tilePx, sprite, rand() * tilePx, rand() * tilePx, sz, rand() * Math.PI * 2, alpha);
-        }
-      }),
-      buildPlaneUrl(640, 421, scale, (ctx, tilePx, sc, rand) => {
-        for (let i = 0; i < 10; i++) {
-          const sprite = rand() > 0.4 ? s.star : s.hex;
-          stampSeamless(ctx, tilePx, sprite, rand() * tilePx, rand() * tilePx, (11 + rand() * 6) * sc, rand() * Math.PI * 2, 0.42 + rand() * 0.24);
-        }
-      }),
+      isCompact
+        ? Promise.resolve("")
+        : buildPlaneUrl(520, 319, scale, (ctx, tilePx, sc, rand) => {
+            for (let i = 0; i < 38; i++) {
+              const r = rand();
+              const sprite = r < 0.55 ? s.powder : r < 0.82 ? s.spark : s.star;
+              const sz = (sprite === s.star ? 7.0 + rand() * 4.5 : sprite === s.spark ? 5.2 + rand() * 3.2 : 3.4 + rand() * 2.6) * sc;
+              const alpha = sprite === s.star ? 0.32 + rand() * 0.22 : 0.24 + rand() * 0.22;
+              stampSeamless(ctx, tilePx, sprite, rand() * tilePx, rand() * tilePx, sz, rand() * Math.PI * 2, alpha);
+            }
+          }),
+      isCompact
+        ? Promise.resolve("")
+        : buildPlaneUrl(640, 421, scale, (ctx, tilePx, sc, rand) => {
+            for (let i = 0; i < 10; i++) {
+              const sprite = rand() > 0.4 ? s.star : s.hex;
+              stampSeamless(ctx, tilePx, sprite, rand() * tilePx, rand() * tilePx, (11 + rand() * 6) * sc, rand() * Math.PI * 2, 0.42 + rand() * 0.24);
+            }
+          }),
     ]);
     return { p0, p1, p2, p3 };
   }
@@ -370,18 +382,22 @@ async function buildTilesForSeason(season: ActiveSeason, isLight: boolean): Prom
           stampSeamless(ctx, tilePx, sprite, rand() * tilePx, rand() * tilePx, (11 + rand() * 8) * sc, rand() * Math.PI * 2, 0.42 + rand() * 0.26);
         }
       }),
-      buildPlaneUrl(520, 719, scale, (ctx, tilePx, sc, rand) => {
-        for (let i = 0; i < 20; i++) {
-          const isPetal = rand() > 0.55;
-          const sprite = isPetal ? petalB : pollen;
-          stampSeamless(ctx, tilePx, sprite, rand() * tilePx, rand() * tilePx, (isPetal ? 9 + rand() * 6 : 3.4 + rand() * 2.2) * sc, rand() * Math.PI * 2, isPetal ? 0.34 + rand() * 0.22 : 0.22 + rand() * 0.18);
-        }
-      }),
-      buildPlaneUrl(640, 823, scale, (ctx, tilePx, sc, rand) => {
-        for (let i = 0; i < 8; i++) {
-          stampSeamless(ctx, tilePx, petalA, rand() * tilePx, rand() * tilePx, (15 + rand() * 8) * sc, rand() * Math.PI * 2, 0.36 + rand() * 0.22);
-        }
-      }),
+      isCompact
+        ? Promise.resolve("")
+        : buildPlaneUrl(520, 719, scale, (ctx, tilePx, sc, rand) => {
+            for (let i = 0; i < 20; i++) {
+              const isPetal = rand() > 0.55;
+              const sprite = isPetal ? petalB : pollen;
+              stampSeamless(ctx, tilePx, sprite, rand() * tilePx, rand() * tilePx, (isPetal ? 9 + rand() * 6 : 3.4 + rand() * 2.2) * sc, rand() * Math.PI * 2, isPetal ? 0.34 + rand() * 0.22 : 0.22 + rand() * 0.18);
+            }
+          }),
+      isCompact
+        ? Promise.resolve("")
+        : buildPlaneUrl(640, 823, scale, (ctx, tilePx, sc, rand) => {
+            for (let i = 0; i < 8; i++) {
+              stampSeamless(ctx, tilePx, petalA, rand() * tilePx, rand() * tilePx, (15 + rand() * 8) * sc, rand() * Math.PI * 2, 0.36 + rand() * 0.22);
+            }
+          }),
     ]);
     return { p0, p1, p2, p3 };
   }
@@ -403,16 +419,20 @@ async function buildTilesForSeason(season: ActiveSeason, isLight: boolean): Prom
           stampSeamless(ctx, tilePx, thread, rand() * tilePx, rand() * tilePx, (34 + rand() * 20) * sc, 0, 0.18 + rand() * 0.18);
         }
       }),
-      buildPlaneUrl(520, 1117, scale, (ctx, tilePx, sc, rand) => {
-        for (let i = 0; i < 24; i++) {
-          stampSeamless(ctx, tilePx, drop, rand() * tilePx, rand() * tilePx, (2.6 + rand() * 2.0) * sc, 0, 0.14 + rand() * 0.16);
-        }
-      }),
-      buildPlaneUrl(640, 1219, scale, (ctx, tilePx, sc, rand) => {
-        for (let i = 0; i < 16; i++) {
-          stampSeamless(ctx, tilePx, thread, rand() * tilePx, rand() * tilePx, (42 + rand() * 22) * sc, 0, 0.2 + rand() * 0.16);
-        }
-      }),
+      isCompact
+        ? Promise.resolve("")
+        : buildPlaneUrl(520, 1117, scale, (ctx, tilePx, sc, rand) => {
+            for (let i = 0; i < 24; i++) {
+              stampSeamless(ctx, tilePx, drop, rand() * tilePx, rand() * tilePx, (2.6 + rand() * 2.0) * sc, 0, 0.14 + rand() * 0.16);
+            }
+          }),
+      isCompact
+        ? Promise.resolve("")
+        : buildPlaneUrl(640, 1219, scale, (ctx, tilePx, sc, rand) => {
+            for (let i = 0; i < 16; i++) {
+              stampSeamless(ctx, tilePx, thread, rand() * tilePx, rand() * tilePx, (42 + rand() * 22) * sc, 0, 0.2 + rand() * 0.16);
+            }
+          }),
     ]);
     return { p0, p1, p2, p3 };
   }
@@ -441,16 +461,20 @@ async function buildTilesForSeason(season: ActiveSeason, isLight: boolean): Prom
         stampSeamless(ctx, tilePx, sprite, rand() * tilePx, rand() * tilePx, (isSpark ? 8 + rand() * 6 : 8 + rand() * 7) * sc, isSpark ? rand() * Math.PI : 0, 0.34 + rand() * 0.3);
       }
     }),
-    buildPlaneUrl(520, 1511, scale, (ctx, tilePx, sc, rand) => {
-      for (let i = 0; i < 26; i++) {
-        stampSeamless(ctx, tilePx, rand() > 0.5 ? emberRose : emberGold, rand() * tilePx, rand() * tilePx, (6 + rand() * 5) * sc, 0, 0.24 + rand() * 0.26);
-      }
-    }),
-    buildPlaneUrl(640, 1613, scale, (ctx, tilePx, sc, rand) => {
-      for (let i = 0; i < 8; i++) {
-        stampSeamless(ctx, tilePx, spark, rand() * tilePx, rand() * tilePx, (11 + rand() * 6) * sc, rand() * Math.PI, 0.42 + rand() * 0.24);
-      }
-    }),
+    isCompact
+      ? Promise.resolve("")
+      : buildPlaneUrl(520, 1511, scale, (ctx, tilePx, sc, rand) => {
+          for (let i = 0; i < 26; i++) {
+            stampSeamless(ctx, tilePx, rand() > 0.5 ? emberRose : emberGold, rand() * tilePx, rand() * tilePx, (6 + rand() * 5) * sc, 0, 0.24 + rand() * 0.26);
+          }
+        }),
+    isCompact
+      ? Promise.resolve("")
+      : buildPlaneUrl(640, 1613, scale, (ctx, tilePx, sc, rand) => {
+          for (let i = 0; i < 8; i++) {
+            stampSeamless(ctx, tilePx, spark, rand() * tilePx, rand() * tilePx, (11 + rand() * 6) * sc, rand() * Math.PI, 0.42 + rand() * 0.24);
+          }
+        }),
   ]);
   return { p0, p1, p2, p3 };
 }
@@ -489,6 +513,7 @@ export function SeasonAtmosphere() {
   });
   const [introDone, setIntroDone] = useState(false);
   const [isLight, setIsLight] = useState(false);
+  const [isCompact, setIsCompact] = useState(false);
   const [cache, setCache] = useState<Record<string, ThemeTiles>>({});
   const [running, setRunning] = useState(false);
 
@@ -496,6 +521,10 @@ export function SeasonAtmosphere() {
     setState(getSeasonState());
     setIsLight(document.documentElement.dataset.theme === "light");
     setIntroDone(document.documentElement.dataset.intro !== "pending");
+    const mqCompact = window.matchMedia("(max-width: 767px)");
+    const syncCompact = () => setIsCompact(mqCompact.matches);
+    syncCompact();
+    mqCompact.addEventListener("change", syncCompact);
 
     const unsub = subscribeSeason(setState);
     const mo = new MutationObserver(() => {
@@ -510,11 +539,12 @@ export function SeasonAtmosphere() {
     return () => {
       unsub();
       mo.disconnect();
+      mqCompact.removeEventListener("change", syncCompact);
     };
   }, []);
 
   const activeSeason: ActiveSeason | null = state.season === "clear" ? null : state.season;
-  const cacheKey = activeSeason ? `${activeSeason}:${isLight ? "l" : "d"}` : "";
+  const cacheKey = activeSeason ? `${activeSeason}:${isLight ? "l" : "d"}:${isCompact ? "m" : "d"}` : "";
 
   useEffect(() => {
     if (!state.enabled || !activeSeason || !cacheKey || cache[cacheKey]) return;
@@ -525,7 +555,7 @@ export function SeasonAtmosphere() {
     };
     const build = () => {
       if (cancelled) return;
-      void buildTilesForSeason(activeSeason, isLight).then((built) => {
+      void buildTilesForSeason(activeSeason, isLight, isCompact).then((built) => {
         if (cancelled) {
           Object.values(built).forEach((u) => {
             if (u.startsWith("blob:")) URL.revokeObjectURL(u);
@@ -555,7 +585,7 @@ export function SeasonAtmosphere() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [state.enabled, activeSeason, cacheKey, isLight, cache]);
+  }, [state.enabled, activeSeason, cacheKey, isLight, isCompact, cache]);
 
   const cacheRef = useRef<Record<string, ThemeTiles>>({});
   cacheRef.current = cache;
@@ -573,9 +603,10 @@ export function SeasonAtmosphere() {
   const activeTiles = useMemo(() => {
     if (!cacheKey || !activeSeason) return null;
     if (cache[cacheKey]) return cache[cacheKey];
-    const altKey = `${activeSeason}:${isLight ? "d" : "l"}`;
+    const modeSuffix = isCompact ? "m" : "d";
+    const altKey = `${activeSeason}:${isLight ? "d" : "l"}:${modeSuffix}`;
     return cache[altKey] ?? null;
-  }, [cache, cacheKey, activeSeason, isLight]);
+  }, [cache, cacheKey, activeSeason, isLight, isCompact]);
 
   const active = Boolean(state.enabled && activeSeason && introDone);
 
@@ -600,10 +631,14 @@ export function SeasonAtmosphere() {
     >
       <div className="snow-plane snow-plane--0" style={{ backgroundImage: `url("${activeTiles.p0}")` }} />
       <div className="snow-plane snow-plane--1" style={{ backgroundImage: `url("${activeTiles.p1}")` }} />
-      <div className="snow-plane snow-plane--2" style={{ backgroundImage: `url("${activeTiles.p2}")` }} />
-      <div className="snow-plane snow-plane--3" style={{ backgroundImage: `url("${activeTiles.p3}")` }} />
+      {!isCompact && activeTiles.p2 && (
+        <div className="snow-plane snow-plane--2" style={{ backgroundImage: `url("${activeTiles.p2}")` }} />
+      )}
+      {!isCompact && activeTiles.p3 && (
+        <div className="snow-plane snow-plane--3" style={{ backgroundImage: `url("${activeTiles.p3}")` }} />
+      )}
       {activeSeason === "winter" &&
-        TUMBLE_SPECS.map((c, idx) => (
+        (isCompact ? TUMBLE_SPECS.slice(0, 5) : TUMBLE_SPECS).map((c, idx) => (
           <svg
             key={idx}
             viewBox="0 0 24 24"
@@ -626,7 +661,7 @@ export function SeasonAtmosphere() {
           </svg>
         ))}
       {activeSeason === "spring" &&
-        TUMBLE_SPECS.slice(0, 10).map((c, idx) => (
+        (isCompact ? TUMBLE_SPECS.slice(0, 4) : TUMBLE_SPECS.slice(0, 10)).map((c, idx) => (
           <svg
             key={idx}
             viewBox="0 0 24 24"
