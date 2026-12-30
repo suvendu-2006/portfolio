@@ -243,11 +243,14 @@ export function ConstellationWall() {
     window.setTimeout(() => nameRef.current?.focus(), 220);
   };
 
+  const openObservatoryRef = useRef(openObservatoryAt);
+  openObservatoryRef.current = openObservatoryAt;
+
   useEffect(() => {
-    const onOpenEvent = () => openObservatoryAt();
+    const onOpenEvent = () => openObservatoryRef.current();
     window.addEventListener("shuv:open-star-modal", onOpenEvent);
     return () => window.removeEventListener("shuv:open-star-modal", onOpenEvent);
-  });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
