@@ -48,7 +48,6 @@ import {
 import { socials } from "@/data/content";
 import { PERSONAL_HEADINGS } from "@/data/personal-life";
 import { LEFT_RAIL_HUBS, type SpaceSubItem } from "@/data/studio-spaces";
-import { SiteStarButton } from "@/components/site-star-button";
 
 type StudioTab = "wallpaper" | "column";
 
@@ -967,13 +966,6 @@ export function SceneStudio() {
 
           <div className={`my-1 h-px w-5 ${isLightRail ? "bg-black/10" : "bg-white/15"}`} aria-hidden="true" />
 
-          {/* Star button shown in left rail on non-Home spaces (where the right strip is hidden) */}
-          {hideRightChrome && (
-            <div className="mb-1">
-              <SiteStarButton variant="rail" tooltipSide="right" />
-            </div>
-          )}
-
           {/* Reading Column White / Dark Toggle */}
           <button
             type="button"
@@ -1432,7 +1424,6 @@ export function SceneStudio() {
           >
             {pathname === "/music" ? "Home" : "Music"}
           </Link>
-          <SiteStarButton variant="mobile" />
           <button
             type="button"
             onClick={toggleColumnPolarity}
@@ -1538,7 +1529,6 @@ export function SceneStudio() {
         </div>
 
         <div className="mt-auto flex flex-col items-center gap-2">
-          <SiteStarButton variant="rail" />
           <button
             type="button"
             onClick={() => updateStudioSettings({ mode: "classic" })}
