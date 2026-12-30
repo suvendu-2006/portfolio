@@ -413,7 +413,7 @@ export function Nav() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.18, ease: "easeOut" }}
-              className="relative z-50 border-b border-line bg-bg/95 backdrop-blur-2xl md:hidden shadow-lg"
+              className="relative z-50 border-b border-line bg-bg/[0.97] shadow-lg md:hidden"
             >
               <nav aria-label="Mobile Navigation" className="flex flex-col gap-1 px-4 py-3">
                 {links.map((link, i) => {
@@ -467,7 +467,7 @@ export function Nav() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 top-16 z-40 bg-black/50 backdrop-blur-[2px] md:hidden"
+            className="fixed inset-0 top-16 z-40 bg-black/55 md:hidden"
             aria-hidden="true"
           />
         )}
