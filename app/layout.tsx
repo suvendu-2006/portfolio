@@ -42,6 +42,10 @@ const Snowfall = dynamic(
   () => import("@/components/snowfall").then((m) => m.Snowfall),
   { ssr: false }
 );
+const NewYearCelebration = dynamic(
+  () => import("@/components/new-year-celebration").then((m) => m.NewYearCelebration),
+  { ssr: false }
+);
 
 const display = Bricolage_Grotesque({
   subsets: ["latin"],
@@ -288,6 +292,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Terminal />
         <CommandPalette />
         <Snowfall />
+        <NewYearCelebration />
         <Providers>
           <Nav />
           {children}
