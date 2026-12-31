@@ -425,7 +425,6 @@ export function SceneStudio() {
   const [mobileMenuTab, setMobileMenuTab] = useState<"chapters" | "spaces">("chapters");
   const [expandedMobileHub, setExpandedMobileHub] = useState<string | null>(null);
   const [openFlyout, setOpenFlyout] = useState<{ id: string; top: number } | null>(null);
-  const [contactCopied, setContactCopied] = useState(false);
   const [tab, setTab] = useState<StudioTab>("wallpaper");
   const [customPhotos, setCustomPhotos] = useState<CustomPhoto[]>(() => getCustomPhotos());
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -767,17 +766,6 @@ export function SceneStudio() {
     setStudioSpace(id);
   };
 
-  const handleCopyContact = async () => {
-    const contactVal = socials.find((s) => s.label === "X")?.href ?? window.location.href;
-    try {
-      await navigator.clipboard.writeText(contactVal);
-      setContactCopied(true);
-      window.setTimeout(() => setContactCopied(false), 1800);
-    } catch {
-      /* ignore */
-    }
-  };
-
   // =========================================================================
   // MODE 1 — Classic (Untouched Original Website + Subtle Studio Switch Pill)
   // =========================================================================
@@ -960,8 +948,6 @@ export function SceneStudio() {
           <StudioSocialRail
             isLightRail={isLightRail}
             isDarkChrome={isColDark || isNetflixSeriesSpace}
-            contactCopied={contactCopied}
-            onCopyContact={handleCopyContact}
           />
 
           <div className={`my-1 h-px w-5 ${isLightRail ? "bg-black/10" : "bg-white/15"}`} aria-hidden="true" />

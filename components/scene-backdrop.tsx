@@ -479,24 +479,53 @@ export function SceneBackdrop() {
     };
 
     let currentImgToken = 0;
-    const loadImage = (src: string) => {
+    const fallbackThumb = meta?.thumb || "/images/studio/thumbs/nastagio-ii.jpg";
+    const loadImage = (src: string, allowFallback = true) => {
       const token = ++currentImgToken;
       const img = new window.Image();
       if (src.startsWith("http://") || src.startsWith("https://")) {
         img.crossOrigin = "anonymous";
       }
       img.onload = () => {
-        if (disposed || token !== currentImgToken) return;
+        if (disposed || token !== currentImgToken || gl.isContextLost()) return;
         texW = Math.max(1, img.naturalWidth);
         texH = Math.max(1, img.naturalHeight);
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-        texReady = true;
-        startTs = performance.now();
-        renderOnce();
+        try {
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          texReady = true;
+          startTs = performance.now();
+          renderOnce();
+        } catch {
+          setWebglFailed(true);
+        }
         window.dispatchEvent(new Event("shuv:studio-media-ready"));
       };
+      img.onerror = () => {
+        if (disposed || token !== currentImgToken) return;
+        if (allowFallback && fallbackThumb && src !== fallbackThumb) {
+          loadImage(fallbackThumb, false);
+        }
+      };
       img.src = src;
+    };
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      if (!disposed) setWebglFailed(true);
+    };
+    const onContextRestored = () => {
+      if (!disposed) {
+        setWebglFailed(false);
+        loadImage(activeSrc);
+      }
+    };
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (disposed) return;
+      if (e.persisted || gl.isContextLost()) {
+        if (gl.isContextLost()) setWebglFailed(true);
+        else renderOnce();
+      }
     };
 
     glStateRef.current = { renderOnce, loadImage };
@@ -504,8 +533,14 @@ export function SceneBackdrop() {
 
     const onResize = () => renderOnce();
     const onVis = () => {
-      if (!document.hidden) renderOnce();
+      if (!document.hidden) {
+        if (gl.isContextLost()) setWebglFailed(true);
+        else renderOnce();
+      }
     };
+    canvas.addEventListener("webglcontextlost", onContextLost, false);
+    canvas.addEventListener("webglcontextrestored", onContextRestored, false);
+    window.addEventListener("pageshow", onPageShow);
     window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", onVis);
 
@@ -513,13 +548,22 @@ export function SceneBackdrop() {
       disposed = true;
       glStateRef.current = null;
       if (raf) cancelAnimationFrame(raf);
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      canvas.removeEventListener("webglcontextrestored", onContextRestored);
+      window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVis);
-      gl.deleteTexture(tex);
-      gl.deleteBuffer(buf);
-      gl.deleteProgram(prog);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
+      if (!gl.isContextLost()) {
+        try {
+          gl.deleteTexture(tex);
+          gl.deleteBuffer(buf);
+          gl.deleteProgram(prog);
+          gl.deleteShader(vs);
+          gl.deleteShader(fs);
+        } catch {
+          /* ignore */
+        }
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldMount]);
@@ -553,11 +597,16 @@ export function SceneBackdrop() {
           className="studio-backdrop-canvas block size-full"
         />
       ) : (
-        /* Graceful fallback if WebGL2 is unavailable */
+        /* Graceful fallback if WebGL2 is unavailable or evicted by mobile Chrome */
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={activeSrc}
           alt=""
+          onError={(e) => {
+            const target = e.currentTarget;
+            const thumb = meta?.thumb || "/images/studio/thumbs/nastagio-ii.jpg";
+            if (!target.src.endsWith(thumb)) target.src = thumb;
+          }}
           crossOrigin={
             activeSrc.startsWith("http://") || activeSrc.startsWith("https://")
               ? "anonymous"

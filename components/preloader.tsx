@@ -28,8 +28,10 @@ const T = {
   hold2: 420, // calm pause after "namaste" completes
   dotOut: 280, // dot gently dissolves before stage crossfade
   fade: 820, // buttery stage crossfade into hero
-  failsafe: 20000, // safety cutoff with ample headroom
+  failsafe: 4500, // safety cutoff so mobile Chrome can never stall on a blank screen
 };
+
+const INTRO_SEEN_KEY = "shuv_intro_seen_v1";
 
 const SPECTRUM_STOPS = [
   [0, "#ff5e7e"],
@@ -366,6 +368,11 @@ export function Preloader() {
       cleanupSkip();
       stopPinning();
       html.dataset.intro = "done";
+      try {
+        window.sessionStorage.setItem(INTRO_SEEN_KEY, "1");
+      } catch {
+        /* ignore */
+      }
       setLeaving(true);
       fadeTimer = window.setTimeout(() => setGone(true), T.fade);
     };
@@ -393,7 +400,14 @@ export function Preloader() {
     };
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
+    let alreadySeen = false;
+    try {
+      alreadySeen = window.sessionStorage.getItem(INTRO_SEEN_KEY) === "1";
+    } catch {
+      /* ignore */
+    }
+    // Skip replaying the full curtain on repeat opens/redirects in the same mobile browser session
+    if (reduced || alreadySeen) {
       finishedRef.current = true;
       html.dataset.intro = "done";
       stopPinning();
@@ -403,6 +417,19 @@ export function Preloader() {
 
     html.dataset.intro = "pending";
     failsafeTimer = window.setTimeout(finish, T.failsafe);
+
+    // Recover instantly if mobile Chrome restores from bfcache or resumes a backgrounded tab
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) finish();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible" && html.dataset.intro === "pending") {
+        // Give initial paint a moment on fresh open, otherwise clear immediately
+        if (performance.now() > 2500) finish();
+      }
+    };
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisibility);
 
     window.addEventListener("pointerdown", skip, { capture: true, passive: true });
     window.addEventListener("touchstart", skip, { capture: true, passive: true });
@@ -829,10 +856,7 @@ export function Preloader() {
             wallStart = now;
             prevNow = now;
           } else {
-            const rawDt = now - prevNow;
             prevNow = now;
-            // Shift clock only on huge pauses (>80ms e.g. tab switch) so normal frame timing stays locked to wall phase
-            if (rawDt > 80) wallStart += rawDt - 16.667;
           }
           const timelineElapsed = Math.min(totalDur, Math.max(0, now - wallStart));
 
@@ -864,6 +888,8 @@ export function Preloader() {
       cancelled = true;
       if (activeRaf) cancelAnimationFrame(activeRaf);
       window.removeEventListener("resize", syncCanvasSize);
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisibility);
       window.clearTimeout(fadeTimer);
       window.clearTimeout(failsafeTimer);
       window.clearTimeout(postSkipCleanupTimer);

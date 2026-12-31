@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { githubUser, socials } from "@/data/content";
 import fallbackContributions from "@/data/github-contributions-fallback.json";
+import { StudioMailModal } from "@/components/studio-mail-modal";
 
 interface DayCell {
   date: string;
@@ -676,14 +677,11 @@ function XHoverProfileCard({
 export function StudioSocialRail({
   isLightRail,
   isDarkChrome,
-  contactCopied,
-  onCopyContact,
 }: {
   isLightRail: boolean;
   isDarkChrome: boolean;
-  contactCopied: boolean;
-  onCopyContact: () => void;
 }) {
+  const [mailOpen, setMailOpen] = useState(false);
   const [activeSocial, setActiveSocial] = useState<{
     kind: SocialKind;
     href: string;
@@ -837,33 +835,29 @@ export function StudioSocialRail({
         );
       })}
 
-      {/* Email / Contact Copy Icon (Kept simple copy action + bespoke seal envelope icon) */}
+      {/* Email / Contact Modal Button (sends straight to inbox via /api/contact) */}
       <button
         type="button"
-        onClick={onCopyContact}
-        aria-label={contactCopied ? "Copied X link!" : "Copy X contact link"}
-        title={contactCopied ? "Copied contact link!" : "Copy X contact link"}
+        onClick={() => {
+          setActiveSocial(null);
+          setMailOpen(true);
+        }}
+        aria-label="Send a message"
+        title="Send a message"
         className={`grid size-8 place-items-center rounded-[9px] transition-colors ${
           isLightRail
             ? "text-[#2b2926] hover:bg-black/[0.06] hover:text-black"
             : "text-white/75 hover:bg-white/15 hover:text-white"
         }`}
       >
-        {contactCopied ? (
-          <svg
-            viewBox="0 0 24 24"
-            className="size-[18px] text-emerald-600"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            aria-hidden="true"
-          >
-            <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        ) : (
-          <BespokeEmailIcon />
-        )}
+        <BespokeEmailIcon />
       </button>
+
+      <StudioMailModal
+        open={mailOpen}
+        onClose={() => setMailOpen(false)}
+        isDark={isDarkChrome}
+      />
 
       {/* Interactive Rich Hover Card (anchored beside left dock, stays open while inspecting) */}
       {activeSocial ? (

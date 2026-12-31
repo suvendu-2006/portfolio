@@ -25,17 +25,32 @@ interface Rocket {
   targetY: number;
   color: string;
   trail: Array<{ x: number; y: number }>;
-  exploded: boolean;
 }
 
-const SESSION_KEY = "shuv_nye_celebration_seen_v1";
-const PALETTE = [
+const SESSION_KEY_PREFIX = "shuv_nye_celebration_seen_v1";
+
+const DARK_PALETTE = [
   "#F4D58D", // champagne gold
   "#FFF4D6", // warm ivory
   "#E9B872", // antique amber
   "#E6A992", // muted rose gold
   "#7AD3C1", // site mint accent
 ];
+
+const LIGHT_PALETTE = [
+  "#C98A1A", // rich antique gold
+  "#A96314", // warm bronze amber
+  "#138E79", // deep sea mint
+  "#B95140", // warm vermilion rose
+  "#D9A13B", // bright brass gold
+];
+
+type ModeKey = "classic" | "studio";
+
+function getCurrentMode(): ModeKey {
+  if (typeof document === "undefined") return "classic";
+  return document.documentElement.dataset.studioMode === "studio" ? "studio" : "classic";
+}
 
 function getNewYearWindow(): { active: boolean; isEve: boolean; year: number } {
   if (typeof window === "undefined") {
@@ -53,7 +68,11 @@ function getNewYearWindow(): { active: boolean; isEve: boolean; year: number } {
     return { active: true, isEve: false, year: now.getFullYear() };
   }
   if (preview) {
-    return { active: true, isEve: month === 11, year: month === 11 ? now.getFullYear() + 1 : now.getFullYear() };
+    return {
+      active: true,
+      isEve: month === 11,
+      year: month === 11 ? now.getFullYear() + 1 : now.getFullYear(),
+    };
   }
   return { active: false, isEve: false, year: now.getFullYear() };
 }
@@ -71,7 +90,6 @@ function waitForIntro(): Promise<void> {
       settled = true;
       mo.disconnect();
       window.clearTimeout(timer);
-      // Let the preloader fade settle so the first bloom is crisp and unobstructed.
       window.setTimeout(resolve, 650);
     };
     const mo = new MutationObserver(() => {
@@ -84,27 +102,59 @@ function waitForIntro(): Promise<void> {
   });
 }
 
+function hasSeenMode(year: number, mode: ModeKey): boolean {
+  try {
+    return Boolean(window.sessionStorage.getItem(`${SESSION_KEY_PREFIX}:${year}:${mode}`));
+  } catch {
+    return false;
+  }
+}
+
+function markSeenMode(year: number, mode: ModeKey): void {
+  try {
+    window.sessionStorage.setItem(`${SESSION_KEY_PREFIX}:${year}:${mode}`, "1");
+  } catch {
+    /* ignore */
+  }
+}
+
 /**
  * Quiet, editorial New Year's Eve / New Year's Day celebration.
- * Automatically activates on Dec 31 & Jan 1 (or with ?newyear=1),
- * plays once per session after the intro settles, and unmounts cleanly.
+ * - Automatically active on Dec 31 & Jan 1 (or anytime with ?newyear=1).
+ * - Tracks playback separately for Mode 1 (classic) and Mode 2 (studio),
+ *   so switching into Mode 2 inside the same tab ALWAYS triggers it cleanly.
  */
 export function NewYearCelebration() {
   const [phase, setPhase] = useState<"idle" | "playing" | "exiting" | "done">("idle");
+  const [runId, setRunId] = useState(0);
   const [meta, setMeta] = useState<{ isEve: boolean; year: number }>({
     isEve: true,
     year: 2027,
   });
   const [isLight, setIsLight] = useState(false);
+
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const exitTimerRef = useRef<number | null>(null);
   const doneTimerRef = useRef<number | null>(null);
+  const activeModeRef = useRef<ModeKey | null>(null);
+  const isPlayingRef = useRef(false);
+
+  const clearTimers = () => {
+    if (exitTimerRef.current) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    if (doneTimerRef.current) {
+      window.clearTimeout(doneTimerRef.current);
+      doneTimerRef.current = null;
+    }
+  };
 
   const dismiss = () => {
-    if (exitTimerRef.current) window.clearTimeout(exitTimerRef.current);
-    setPhase((p) => (p === "done" ? p : "exiting"));
-    if (doneTimerRef.current) window.clearTimeout(doneTimerRef.current);
-    doneTimerRef.current = window.setTimeout(() => setPhase("done"), 620);
+    clearTimers();
+    isPlayingRef.current = false;
+    setPhase((p) => (p === "idle" || p === "done" ? p : "exiting"));
+    doneTimerRef.current = window.setTimeout(() => setPhase("idle"), 620);
   };
 
   useEffect(() => {
@@ -113,53 +163,82 @@ export function NewYearCelebration() {
       setPhase("done");
       return;
     }
+    setMeta({ isEve: win.isEve, year: win.year });
 
     const preview = new URLSearchParams(window.location.search).get("newyear") === "1";
-    if (!preview) {
-      try {
-        if (window.sessionStorage.getItem(`${SESSION_KEY}:${win.year}`)) {
-          setPhase("done");
-          return;
-        }
-      } catch {
-        /* ignore */
-      }
-    }
+    let cancelled = false;
+    let lastCheckedMode: ModeKey | null = null;
 
-    setMeta({ isEve: win.isEve, year: win.year });
     const syncTheme = () => {
       const root = document.documentElement;
       const studioLight =
         root.dataset.studioMode === "studio" && root.dataset.studioColDark !== "true";
       setIsLight(root.dataset.theme === "light" || studioLight);
     };
-    syncTheme();
 
-    let cancelled = false;
-    void waitForIntro().then(() => {
+    const maybeTriggerForCurrentMode = (forcePreview = false) => {
       if (cancelled) return;
-      syncTheme();
-      setPhase("playing");
-      if (!preview) {
-        try {
-          window.sessionStorage.setItem(`${SESSION_KEY}:${win.year}`, "1");
-        } catch {
-          /* ignore */
-        }
+      const mode = getCurrentMode();
+      if (mode === lastCheckedMode && !forcePreview) return;
+      lastCheckedMode = mode;
+
+      if (!forcePreview && !preview && hasSeenMode(win.year, mode)) {
+        return;
       }
-      exitTimerRef.current = window.setTimeout(() => {
+
+      // If switching straight into Mode 2, celebrate immediately even if Mode 1 just played
+      void waitForIntro().then(() => {
         if (cancelled) return;
-        setPhase("exiting");
-        doneTimerRef.current = window.setTimeout(() => {
-          if (!cancelled) setPhase("done");
-        }, 720);
-      }, 6800);
+        const settledMode = getCurrentMode();
+        if (!forcePreview && !preview && hasSeenMode(win.year, settledMode)) {
+          return;
+        }
+        syncTheme();
+        clearTimers();
+        activeModeRef.current = settledMode;
+        isPlayingRef.current = true;
+        if (!preview) {
+          markSeenMode(win.year, settledMode);
+        }
+        setRunId((n) => n + 1);
+        setPhase("playing");
+
+        exitTimerRef.current = window.setTimeout(() => {
+          if (cancelled) return;
+          isPlayingRef.current = false;
+          setPhase("exiting");
+          doneTimerRef.current = window.setTimeout(() => {
+            if (!cancelled) setPhase("idle");
+          }, 720);
+        }, 6800);
+      });
+    };
+
+    maybeTriggerForCurrentMode(preview);
+
+    const onStudioChange = () => {
+      syncTheme();
+      maybeTriggerForCurrentMode(false);
+    };
+
+    const mo = new MutationObserver(() => {
+      const mode = getCurrentMode();
+      if (mode !== activeModeRef.current || !isPlayingRef.current) {
+        syncTheme();
+        maybeTriggerForCurrentMode(false);
+      }
     });
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-studio-mode", "data-theme", "data-studio-col-dark"],
+    });
+    window.addEventListener("shuv:studio-change", onStudioChange);
 
     return () => {
       cancelled = true;
-      if (exitTimerRef.current) window.clearTimeout(exitTimerRef.current);
-      if (doneTimerRef.current) window.clearTimeout(doneTimerRef.current);
+      mo.disconnect();
+      window.removeEventListener("shuv:studio-change", onStudioChange);
+      clearTimers();
     };
   }, []);
 
@@ -173,6 +252,7 @@ export function NewYearCelebration() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
+    const palette = isLight ? LIGHT_PALETTE : DARK_PALETTE;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
     let w = window.innerWidth || 1280;
     let h = window.innerHeight || 800;
@@ -192,14 +272,13 @@ export function NewYearCelebration() {
     const particles: Particle[] = [];
 
     const spawnBloom = (bx: number, by: number, baseColor: string, count: number) => {
-      // Inner soft shimmer + outer graceful willow spokes
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.14;
         const ring = i % 3 === 0 ? 0.58 : 1;
-        const speed = (isMobile ? 65 : 95) * ring * (0.72 + Math.random() * 0.52);
+        const speed = (isMobile ? 70 : 102) * ring * (0.74 + Math.random() * 0.5);
         const color =
           Math.random() < 0.25
-            ? PALETTE[Math.floor(Math.random() * PALETTE.length)]
+            ? palette[Math.floor(Math.random() * palette.length)]
             : baseColor;
         particles.push({
           x: bx,
@@ -207,20 +286,19 @@ export function NewYearCelebration() {
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           life: 0,
-          maxLife: 1.8 + Math.random() * 1.15,
-          size: 1.3 + Math.random() * 1.5,
+          maxLife: 1.85 + Math.random() * 1.15,
+          size: (isLight ? 1.6 : 1.35) + Math.random() * 1.5,
           color,
-          alpha: 0.92,
+          alpha: 0.94,
           twinkle: Math.random() * Math.PI * 2,
           gravity: 34 + Math.random() * 14,
           drag: 0.972,
         });
       }
-      // Delicate champagne dust ring
-      const dustCount = isMobile ? 12 : 20;
+      const dustCount = isMobile ? 14 : 22;
       for (let i = 0; i < dustCount; i++) {
         const angle = Math.random() * Math.PI * 2;
-        const speed = 18 + Math.random() * 40;
+        const speed = 18 + Math.random() * 42;
         particles.push({
           x: bx,
           y: by,
@@ -228,9 +306,9 @@ export function NewYearCelebration() {
           vy: Math.sin(angle) * speed - 8,
           life: 0,
           maxLife: 2.2 + Math.random() * 1.2,
-          size: 0.9 + Math.random() * 0.9,
-          color: "#FFF6DE",
-          alpha: 0.65,
+          size: (isLight ? 1.1 : 0.9) + Math.random() * 0.95,
+          color: isLight ? "#B97D16" : "#FFF6DE",
+          alpha: 0.72,
           twinkle: Math.random() * Math.PI * 2,
           gravity: 16,
           drag: 0.985,
@@ -239,11 +317,11 @@ export function NewYearCelebration() {
     };
 
     const launchTimes = [
-      { at: 120, xFrac: 0.24, yFrac: 0.28, color: PALETTE[0] },
-      { at: 580, xFrac: 0.74, yFrac: 0.24, color: PALETTE[4] },
-      { at: 1280, xFrac: 0.5, yFrac: 0.19, color: PALETTE[1] },
-      { at: 2150, xFrac: 0.34, yFrac: 0.27, color: PALETTE[3] },
-      { at: 2750, xFrac: 0.68, yFrac: 0.29, color: PALETTE[2] },
+      { at: 80, xFrac: 0.22, yFrac: 0.27, color: palette[0] },
+      { at: 520, xFrac: 0.78, yFrac: 0.24, color: palette[2] },
+      { at: 1200, xFrac: 0.5, yFrac: 0.19, color: palette[4] },
+      { at: 2050, xFrac: 0.32, yFrac: 0.28, color: palette[3] },
+      { at: 2650, xFrac: 0.68, yFrac: 0.29, color: palette[1] },
     ];
     const launched = new Set<number>();
 
@@ -266,19 +344,17 @@ export function NewYearCelebration() {
           rockets.push({
             x: tx + (Math.random() - 0.5) * 40,
             y: h * 0.92,
-            vx: (tx - (tx + (Math.random() - 0.5) * 16)) * 0.8,
-            vy: -Math.max(420, (h * 0.92 - ty) * 1.48),
+            vx: (Math.random() - 0.5) * 14,
+            vy: -Math.max(430, (h * 0.92 - ty) * 1.48),
             targetY: ty,
             color: lt.color,
             trail: [],
-            exploded: false,
           });
         }
       });
 
       ctx.clearRect(0, 0, w, h);
 
-      // Draw gentle rising golden trails
       for (let i = rockets.length - 1; i >= 0; i--) {
         const r = rockets[i];
         r.trail.push({ x: r.x, y: r.y });
@@ -290,8 +366,10 @@ export function NewYearCelebration() {
 
         if (r.trail.length > 1) {
           ctx.save();
-          ctx.strokeStyle = isLight ? "rgba(182, 132, 48, 0.55)" : "rgba(244, 213, 141, 0.65)";
-          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = isLight
+            ? "rgba(176, 118, 22, 0.72)"
+            : "rgba(244, 213, 141, 0.7)";
+          ctx.lineWidth = isLight ? 1.9 : 1.6;
           ctx.lineCap = "round";
           ctx.beginPath();
           ctx.moveTo(r.trail[0].x, r.trail[0].y);
@@ -303,12 +381,11 @@ export function NewYearCelebration() {
         }
 
         if (r.y <= r.targetY || r.vy > -60) {
-          spawnBloom(r.x, r.y, r.color, isMobile ? 34 : 52);
+          spawnBloom(r.x, r.y, r.color, isMobile ? 36 : 56);
           rockets.splice(i, 1);
         }
       }
 
-      // Draw blooming sparks with subtle shimmer & warm depth
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.life += dt;
@@ -322,19 +399,19 @@ export function NewYearCelebration() {
         p.y += p.vy * dt;
 
         const progress = p.life / p.maxLife;
-        const fade = Math.pow(1 - progress, 1.55);
+        const fade = Math.pow(1 - progress, 1.5);
         const shimmer = 0.78 + 0.22 * Math.sin(p.twinkle + elapsed * 0.015);
-        const alpha = p.alpha * fade * shimmer * (isLight ? 0.88 : 0.96);
+        const alpha = p.alpha * fade * shimmer * (isLight ? 0.92 : 0.98);
 
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-        ctx.fillStyle = isLight && p.color === "#FFF4D6" ? "#C5933A" : p.color;
+        ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size * (1 - progress * 0.35), 0, Math.PI * 2);
         ctx.fill();
 
-        if (!isLight && p.size > 1.5 && progress < 0.55) {
-          ctx.globalAlpha = alpha * 0.24;
+        if (p.size > 1.5 && progress < 0.55) {
+          ctx.globalAlpha = alpha * (isLight ? 0.16 : 0.24);
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.size * 2.8, 0, Math.PI * 2);
           ctx.fill();
@@ -355,12 +432,13 @@ export function NewYearCelebration() {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
     };
-  }, [phase, isLight]);
+  }, [phase, runId, isLight]);
 
   if (phase === "idle" || phase === "done") return null;
 
   return (
     <div
+      key={runId}
       aria-live="polite"
       className={`pointer-events-none fixed inset-0 z-[75] overflow-hidden transition-opacity duration-700 ease-out ${
         phase === "exiting" ? "opacity-0" : "opacity-100"
@@ -371,10 +449,10 @@ export function NewYearCelebration() {
       {/* Quiet editorial greeting plaque — non-blocking, dismissible */}
       <div className="pointer-events-none absolute inset-x-0 top-[max(1.25rem,env(safe-area-inset-top))] flex justify-center px-4 sm:top-7">
         <div
-          className={`pointer-events-auto flex items-center gap-3.5 rounded-full border px-4 py-2 shadow-xl backdrop-blur-xl transition-transform duration-500 ease-out sm:px-5 sm:py-2.5 ${
+          className={`pointer-events-auto flex items-center gap-3.5 rounded-full border px-4 py-2 shadow-xl backdrop-blur-xl sm:px-5 sm:py-2.5 ${
             isLight
-              ? "border-[#3D372B]/[0.16] bg-[#FAF6ED]/90 text-[#2A251D]"
-              : "border-[#F4D58D]/25 bg-[#111318]/85 text-[#FAF5E9]"
+              ? "border-[#3D372B]/[0.18] bg-[#FAF6ED]/95 text-[#2A251D]"
+              : "border-[#F4D58D]/25 bg-[#111318]/90 text-[#FAF5E9]"
           }`}
         >
           <span

@@ -1378,6 +1378,11 @@ html[data-studio-mode="studio"]:not([data-theme="light"]) {
   --muted: 184 190 202;
 }
 
+/* Prevent stark white flash behind the Mode 2 Home canvas before WebGL paints */
+html[data-studio-mode="studio"][data-studio-space="home"] body {
+  background-color: #24231d;
+}
+
 html[data-theme="light"][data-studio-mode="studio"] {
   --ink: 16 16 20;
   --soft: 42 42 50;
