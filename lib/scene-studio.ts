@@ -879,18 +879,18 @@ export function hydrateStudioSettings(): { settings: StudioSettings; fromShare: 
   const sp = new URLSearchParams(window.location.search);
   const urlMode = sp.get("mode");
   const urlSpace = sp.get("space")?.trim();
-  let initialSpace = urlSpace || "";
-  if (!initialSpace) {
+  // Always honor explicit ?space= from the URL; default to "home" when absent so
+  // stale localStorage from an older visit can never trap normal Chrome on a white/broken space.
+  const initialSpace = urlSpace || "home";
+  memorySpace = initialSpace;
+  if (typeof document !== "undefined") {
+    document.documentElement.dataset.studioSpace = initialSpace;
+  }
+  if (!urlSpace) {
     try {
-      initialSpace = window.localStorage.getItem(SPACE_STORAGE_KEY)?.trim() || "";
+      window.localStorage.removeItem(SPACE_STORAGE_KEY);
     } catch {
       /* ignore */
-    }
-  }
-  if (initialSpace) {
-    memorySpace = initialSpace;
-    if (typeof document !== "undefined") {
-      document.documentElement.dataset.studioSpace = initialSpace;
     }
   }
 
@@ -900,10 +900,10 @@ export function hydrateStudioSettings(): { settings: StudioSettings; fromShare: 
       const fromUrl = decodeStudioParam(param);
       if (fromUrl) {
         loadedFromShareUrl = true;
-        memorySettings = fromUrl;
-        applyStudioCssVars(fromUrl);
+        memorySettings = { ...fromUrl, showColumn: true };
+        applyStudioCssVars(memorySettings);
         stampInitialHistoryEntry();
-        return { settings: fromUrl, fromShare: true };
+        return { settings: memorySettings, fromShare: true };
       }
     } catch {
       /* ignore */
@@ -913,37 +913,60 @@ export function hydrateStudioSettings(): { settings: StudioSettings; fromShare: 
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved) {
-      const parsed = sanitizeStudioSettings(JSON.parse(saved));
-      const base: StudioSettings = {
-        ...parsed,
-        // Always open fresh page loads on Botticelli's Nastagio degli Onesti, II
-        // (visitors can still switch wallpapers during their active session).
-        scene: DEFAULT_STUDIO_SETTINGS.scene,
-      };
-      const next =
-        urlMode === "classic"
-          ? { ...base, mode: "classic" as const }
-          : urlSpace || urlMode === "studio"
-            ? { ...base, mode: "studio" as const }
-            : base;
-      memorySettings = next;
-      if (parsed.scene !== DEFAULT_STUDIO_SETTINGS.scene || (urlMode === "classic" && parsed.mode !== "classic")) {
-        try {
-          if (isDefaultStudioSettings(next)) {
-            window.localStorage.removeItem(STORAGE_KEY);
-          } else {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-          }
-        } catch {
-          /* ignore */
-        }
+      let parsedRaw: unknown = null;
+      try {
+        parsedRaw = JSON.parse(saved);
+      } catch {
+        window.localStorage.removeItem(STORAGE_KEY);
       }
-      applyStudioCssVars(next);
-      stampInitialHistoryEntry();
-      return { settings: next, fromShare: false };
+      if (parsedRaw) {
+        const parsed = sanitizeStudioSettings(parsedRaw);
+        const samePolarity =
+          Boolean(parsed.columnBg && parsed.columnTextColor) &&
+          isHexDark(parsed.columnBg) === isHexDark(parsed.columnTextColor);
+        const base: StudioSettings = {
+          ...parsed,
+          // Always open fresh page loads on Botticelli's Nastagio degli Onesti, II
+          // with the reading column visible (never trapped on showColumn:false or white-on-white).
+          scene: DEFAULT_STUDIO_SETTINGS.scene,
+          showColumn: true,
+          columnBg: samePolarity ? "" : parsed.columnBg,
+          columnTextColor: samePolarity ? "" : parsed.columnTextColor,
+        };
+        const next =
+          urlMode === "classic"
+            ? { ...base, mode: "classic" as const }
+            : urlSpace || urlMode === "studio"
+              ? { ...base, mode: "studio" as const }
+              : base;
+        memorySettings = next;
+        if (
+          parsed.scene !== DEFAULT_STUDIO_SETTINGS.scene ||
+          !parsed.showColumn ||
+          samePolarity ||
+          (urlMode === "classic" && parsed.mode !== "classic")
+        ) {
+          try {
+            if (isDefaultStudioSettings(next)) {
+              window.localStorage.removeItem(STORAGE_KEY);
+            } else {
+              window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+            }
+          } catch {
+            /* ignore */
+          }
+        }
+        applyStudioCssVars(next);
+        stampInitialHistoryEntry();
+        return { settings: next, fromShare: false };
+      }
     }
   } catch {
-    /* ignore */
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
   }
 
   if (urlMode === "classic") {
