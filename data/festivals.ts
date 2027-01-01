@@ -1,0 +1,205 @@
+export type FestivalId =
+  | "new-year"
+  | "valentines"
+  | "womens-day"
+  | "pi-day"
+  | "world-art-day"
+  | "earth-day"
+  | "music-day"
+  | "peace-day"
+  | "halloween"
+  | "christmas";
+
+export interface FestivalSpec {
+  id: FestivalId;
+  symbol: string;
+  accentDark: string;
+  accentLight: string;
+  paletteDark: ReadonlyArray<string>;
+  paletteLight: ReadonlyArray<string>;
+  /** Duration in ms before gently fading out */
+  durationMs: number;
+  matches: (month: number, day: number) => boolean;
+  label: (year: number, month: number, day: number) => {
+    eyebrow: string;
+    title: string;
+  };
+}
+
+export const FESTIVALS: ReadonlyArray<FestivalSpec> = [
+  {
+    id: "new-year",
+    symbol: "✦",
+    accentDark: "#F4D58D",
+    accentLight: "#B87C18",
+    paletteDark: ["#F4D58D", "#FFF4D6", "#E9B872", "#E6A992", "#7AD3C1"],
+    paletteLight: ["#C98A1A", "#A96314", "#138E79", "#B95140", "#D9A13B"],
+    durationMs: 7000,
+    matches: (m, d) => (m === 11 && d === 31) || (m === 0 && d === 1),
+    label: (y, m) =>
+      m === 11
+        ? { eyebrow: `${y} → ${y + 1}`, title: "Happy New Year’s Eve" }
+        : { eyebrow: `${y}`, title: "Happy New Year" },
+  },
+  {
+    id: "valentines",
+    symbol: "❦",
+    accentDark: "#F2A7B8",
+    accentLight: "#B4435E",
+    paletteDark: ["#F2A7B8", "#F9CFD8", "#E37D96", "#FFF0F3", "#D49BB0"],
+    paletteLight: ["#B4435E", "#CF647E", "#962E48", "#DE8DA0", "#C57482"],
+    durationMs: 7200,
+    matches: (m, d) => m === 1 && d === 14,
+    label: () => ({ eyebrow: "FEB 14", title: "Happy Valentine’s Day" }),
+  },
+  {
+    id: "womens-day",
+    symbol: "❀",
+    accentDark: "#F4CE6A",
+    accentLight: "#8F4A78",
+    paletteDark: ["#F4CE6A", "#E6C1F0", "#FCE39A", "#C895D8", "#FFF3CC"],
+    paletteLight: ["#8F4A78", "#C89116", "#6D345C", "#B07C14", "#A4648C"],
+    durationMs: 7000,
+    matches: (m, d) => m === 2 && d === 8,
+    label: () => ({ eyebrow: "MAR 8", title: "International Women’s Day" }),
+  },
+  {
+    id: "pi-day",
+    symbol: "π",
+    accentDark: "#89D9C8",
+    accentLight: "#1D7868",
+    paletteDark: ["#F4D58D", "#7AD3C1", "#D8E9FF", "#FFF4D6", "#9FC5B8"],
+    paletteLight: ["#1D7868", "#A9761E", "#315E78", "#8B6926", "#2C8776"],
+    durationMs: 7000,
+    matches: (m, d) => m === 2 && d === 14,
+    label: () => ({ eyebrow: "3.14159", title: "Happy Pi Day" }),
+  },
+  {
+    id: "world-art-day",
+    symbol: "◈",
+    accentDark: "#E8B878",
+    accentLight: "#8C4A2F",
+    paletteDark: ["#5B8EC9", "#E5B468", "#D97F6C", "#78B9A6", "#B79AD6"],
+    paletteLight: ["#2E5F96", "#B87A24", "#A8493A", "#2C7D68", "#6C4E8E"],
+    durationMs: 7200,
+    matches: (m, d) => m === 3 && d === 15,
+    label: () => ({ eyebrow: "APR 15", title: "World Art Day" }),
+  },
+  {
+    id: "earth-day",
+    symbol: "❧",
+    accentDark: "#96CFA6",
+    accentLight: "#336B46",
+    paletteDark: ["#96CFA6", "#C8E6C9", "#78B89E", "#E8DEC0", "#659F78"],
+    paletteLight: ["#336B46", "#4B865E", "#2C6352", "#8E7A44", "#5C9264"],
+    durationMs: 7200,
+    matches: (m, d) => m === 3 && d === 22,
+    label: () => ({ eyebrow: "APR 22", title: "Happy Earth Day" }),
+  },
+  {
+    id: "music-day",
+    symbol: "♪",
+    accentDark: "#9CD8CD",
+    accentLight: "#1E6F64",
+    paletteDark: ["#F4D58D", "#7AD3C1", "#D8C2F0", "#FFF3D1", "#9EC8E8"],
+    paletteLight: ["#1E6F64", "#A8741C", "#5E4885", "#B56A43", "#2E6A8C"],
+    durationMs: 7200,
+    matches: (m, d) => m === 5 && d === 21,
+    label: () => ({ eyebrow: "JUN 21", title: "World Music Day" }),
+  },
+  {
+    id: "peace-day",
+    symbol: "✧",
+    accentDark: "#F6D99A",
+    accentLight: "#B67C22",
+    paletteDark: ["#FFF2CE", "#F6CF82", "#E8A964", "#E6D5B8", "#FFE6A8"],
+    paletteLight: ["#C8841E", "#B26A18", "#D49B38", "#9D5F24", "#C99230"],
+    durationMs: 7600,
+    matches: (m, d) => m === 8 && d === 21,
+    label: () => ({ eyebrow: "SEP 21", title: "International Day of Peace" }),
+  },
+  {
+    id: "halloween",
+    symbol: "☾",
+    accentDark: "#F09B4A",
+    accentLight: "#A84E12",
+    paletteDark: ["#F09B4A", "#F6C270", "#C96A2A", "#B28CE0", "#FFE1B0"],
+    paletteLight: ["#A84E12", "#C96A1E", "#7C3D12", "#5D3A78", "#B86F1A"],
+    durationMs: 7200,
+    matches: (m, d) => m === 9 && d === 31,
+    label: () => ({ eyebrow: "OCT 31", title: "Happy Halloween" }),
+  },
+  {
+    id: "christmas",
+    symbol: "❄",
+    accentDark: "#F4D58D",
+    accentLight: "#962D35",
+    paletteDark: ["#FFFFFF", "#F4D58D", "#D65A5A", "#78B892", "#FFF4DC"],
+    paletteLight: ["#962D35", "#2E6A48", "#B8841E", "#C44E54", "#6B8E78"],
+    durationMs: 7400,
+    matches: (m, d) => m === 11 && (d === 24 || d === 25),
+    label: (_, __, d) =>
+      d === 24
+        ? { eyebrow: "DEC 24", title: "Merry Christmas Eve" }
+        : { eyebrow: "DEC 25", title: "Merry Christmas" },
+  },
+];
+
+export interface ActiveFestival {
+  spec: FestivalSpec;
+  year: number;
+  eyebrow: string;
+  title: string;
+  preview: boolean;
+}
+
+export function getActiveFestival(): ActiveFestival | null {
+  if (typeof window === "undefined") return null;
+
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const day = now.getDate();
+
+  const sp = new URLSearchParams(window.location.search);
+  const festivalParam = sp.get("festival")?.trim().toLowerCase();
+  if (festivalParam) {
+    const matched = FESTIVALS.find((f) => f.id === festivalParam);
+    if (matched) {
+      const sampleDay = matched.id === "christmas" ? 25 : matched.id === "new-year" ? 1 : day;
+      const sampleMonth = matched.id === "new-year" ? 0 : month;
+      const lbl = matched.label(year, sampleMonth, sampleDay);
+      return {
+        spec: matched,
+        year,
+        eyebrow: lbl.eyebrow,
+        title: lbl.title,
+        preview: true,
+      };
+    }
+  }
+
+  if (sp.get("newyear") === "1") {
+    const ny = FESTIVALS[0];
+    const lbl = ny.label(year, month === 11 ? 11 : 0, month === 11 ? 31 : 1);
+    return {
+      spec: ny,
+      year: month === 11 ? year + 1 : year,
+      eyebrow: lbl.eyebrow,
+      title: lbl.title,
+      preview: true,
+    };
+  }
+
+  const todayMatch = FESTIVALS.find((f) => f.matches(month, day));
+  if (!todayMatch) return null;
+
+  const lbl = todayMatch.label(year, month, day);
+  return {
+    spec: todayMatch,
+    year: todayMatch.id === "new-year" && month === 11 ? year + 1 : year,
+    eyebrow: lbl.eyebrow,
+    title: lbl.title,
+    preview: false,
+  };
+}
