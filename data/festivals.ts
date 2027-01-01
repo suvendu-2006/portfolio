@@ -3,11 +3,19 @@ export type FestivalId =
   | "valentines"
   | "womens-day"
   | "pi-day"
+  | "st-patricks"
+  | "poetry-day"
   | "world-art-day"
   | "earth-day"
+  | "world-book-day"
+  | "museum-day"
+  | "ocean-day"
   | "music-day"
+  | "friendship-day"
+  | "photography-day"
   | "peace-day"
   | "halloween"
+  | "science-day"
   | "christmas";
 
 export interface FestivalSpec {
@@ -75,6 +83,28 @@ export const FESTIVALS: ReadonlyArray<FestivalSpec> = [
     label: () => ({ eyebrow: "3.14159", title: "Happy Pi Day" }),
   },
   {
+    id: "st-patricks",
+    symbol: "☘",
+    accentDark: "#7ED39B",
+    accentLight: "#1F7A4C",
+    paletteDark: ["#7ED39B", "#4BB376", "#F4D58D", "#B8F0CA", "#D9AF52"],
+    paletteLight: ["#1F7A4C", "#2F8F5B", "#B8841E", "#1A613D", "#C8962E"],
+    durationMs: 7200,
+    matches: (m, d) => m === 2 && d === 17,
+    label: () => ({ eyebrow: "MAR 17", title: "Happy St. Patrick’s Day" }),
+  },
+  {
+    id: "poetry-day",
+    symbol: "✒",
+    accentDark: "#D6C6B4",
+    accentLight: "#5A4638",
+    paletteDark: ["#F0DFC8", "#BFA894", "#E6B980", "#C5D2E0", "#FFF5E6"],
+    paletteLight: ["#4A3B31", "#8E633A", "#5B6F82", "#7C5B42", "#2C2825"],
+    durationMs: 7400,
+    matches: (m, d) => m === 2 && d === 21,
+    label: () => ({ eyebrow: "MAR 21", title: "World Poetry Day" }),
+  },
+  {
     id: "world-art-day",
     symbol: "◈",
     accentDark: "#E8B878",
@@ -97,6 +127,39 @@ export const FESTIVALS: ReadonlyArray<FestivalSpec> = [
     label: () => ({ eyebrow: "APR 22", title: "Happy Earth Day" }),
   },
   {
+    id: "world-book-day",
+    symbol: "§",
+    accentDark: "#ECD8B0",
+    accentLight: "#6E4F2F",
+    paletteDark: ["#F6E8CC", "#E2C99A", "#C8A670", "#FFF7E6", "#B99A72"],
+    paletteLight: ["#8B6B46", "#6E4F2F", "#B28B56", "#A47E50", "#5C4329"],
+    durationMs: 7400,
+    matches: (m, d) => m === 3 && d === 23,
+    label: () => ({ eyebrow: "APR 23", title: "World Book Day" }),
+  },
+  {
+    id: "museum-day",
+    symbol: "◇",
+    accentDark: "#E8C57B",
+    accentLight: "#8F6A20",
+    paletteDark: ["#F4D58D", "#FFF2CF", "#D8B064", "#C8A878", "#EED6A0"],
+    paletteLight: ["#B28426", "#8F6A20", "#C89D3D", "#A17932", "#78581E"],
+    durationMs: 7400,
+    matches: (m, d) => m === 4 && d === 18,
+    label: () => ({ eyebrow: "MAY 18", title: "International Museum Day" }),
+  },
+  {
+    id: "ocean-day",
+    symbol: "≈",
+    accentDark: "#7ED3DC",
+    accentLight: "#1D6B7D",
+    paletteDark: ["#7ED3DC", "#B6ECF2", "#52A8C2", "#7AD3C1", "#E0FAFF"],
+    paletteLight: ["#1D6B7D", "#2E8A9E", "#19536A", "#2C8A80", "#4AA0B0"],
+    durationMs: 7400,
+    matches: (m, d) => m === 5 && d === 8,
+    label: () => ({ eyebrow: "JUN 8", title: "World Ocean Day" }),
+  },
+  {
     id: "music-day",
     symbol: "♪",
     accentDark: "#9CD8CD",
@@ -106,6 +169,28 @@ export const FESTIVALS: ReadonlyArray<FestivalSpec> = [
     durationMs: 7200,
     matches: (m, d) => m === 5 && d === 21,
     label: () => ({ eyebrow: "JUN 21", title: "World Music Day" }),
+  },
+  {
+    id: "friendship-day",
+    symbol: "⊹",
+    accentDark: "#F2D49B",
+    accentLight: "#9A6820",
+    paletteDark: ["#FFE8B6", "#F4C48A", "#C4DCF5", "#FFF6E0", "#D9C4E8"],
+    paletteLight: ["#B27A22", "#8E5D28", "#3B6488", "#9B5848", "#6C5286"],
+    durationMs: 7400,
+    matches: (m, d) => m === 6 && d === 30,
+    label: () => ({ eyebrow: "JUL 30", title: "Day of Friendship" }),
+  },
+  {
+    id: "photography-day",
+    symbol: "◎",
+    accentDark: "#F0C88A",
+    accentLight: "#7E562A",
+    paletteDark: ["#F4D58D", "#FFF0D4", "#D8A570", "#B8C8DE", "#E6B8A2"],
+    paletteLight: ["#A87438", "#7E562A", "#4A6684", "#B88450", "#8A6248"],
+    durationMs: 7400,
+    matches: (m, d) => m === 7 && d === 19,
+    label: () => ({ eyebrow: "AUG 19", title: "World Photography Day" }),
   },
   {
     id: "peace-day",
@@ -128,6 +213,17 @@ export const FESTIVALS: ReadonlyArray<FestivalSpec> = [
     durationMs: 7200,
     matches: (m, d) => m === 9 && d === 31,
     label: () => ({ eyebrow: "OCT 31", title: "Happy Halloween" }),
+  },
+  {
+    id: "science-day",
+    symbol: "⚛",
+    accentDark: "#8AC4F2",
+    accentLight: "#215A8A",
+    paletteDark: ["#8AC4F2", "#7AD3C1", "#F4D58D", "#D6E8FF", "#B7A6F0"],
+    paletteLight: ["#215A8A", "#1C7A6E", "#A87A22", "#4B4288", "#2E6F9E"],
+    durationMs: 7400,
+    matches: (m, d) => m === 10 && d === 10,
+    label: () => ({ eyebrow: "NOV 10", title: "World Science Day" }),
   },
   {
     id: "christmas",

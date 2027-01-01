@@ -152,10 +152,10 @@ function startBotanicalDrift(
   w: () => number,
   h: () => number,
   palette: ReadonlyArray<string>,
-  kind: "petal" | "mimosa" | "leaf",
+  kind: "petal" | "mimosa" | "leaf" | "shamrock" | "page",
   isMobile: boolean,
 ) {
-  const count = isMobile ? 28 : 48;
+  const count = kind === "page" ? (isMobile ? 14 : 24) : isMobile ? 28 : 48;
   const items = Array.from({ length: count }, () => ({
     x: Math.random(),
     y: -0.08 - Math.random() * 0.95,
@@ -187,13 +187,42 @@ function startBotanicalDrift(
       ctx.scale(1, flip);
       ctx.globalAlpha = it.alpha * fadeOut;
       ctx.fillStyle = it.color;
-      if (kind === "mimosa") {
+    if (kind === "mimosa") {
         // Soft fluffy golden mimosa cluster
         ctx.beginPath();
         ctx.arc(0, 0, it.size * 0.62, 0, Math.PI * 2);
         ctx.arc(it.size * 0.42, it.size * 0.2, it.size * 0.42, 0, Math.PI * 2);
         ctx.arc(-it.size * 0.38, it.size * 0.16, it.size * 0.38, 0, Math.PI * 2);
         ctx.fill();
+      } else if (kind === "shamrock") {
+        // Minimal delicate three-leaf clover silhouette
+        for (let lf = 0; lf < 3; lf++) {
+          const la = (lf * Math.PI * 2) / 3 - Math.PI / 2;
+          ctx.beginPath();
+          ctx.arc(Math.cos(la) * it.size * 0.42, Math.sin(la) * it.size * 0.42, it.size * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = it.color;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(it.size * 0.2, it.size * 0.85, it.size * 0.05, it.size * 1.15);
+        ctx.stroke();
+      } else if (kind === "page") {
+        // Antique cream floating book sheet with faint ruled lines
+        const pw = it.size * 1.25;
+        const ph = it.size * 1.55;
+        ctx.fillRect(-pw / 2, -ph / 2, pw, ph);
+        ctx.strokeStyle = "rgba(61, 55, 43, 0.22)";
+        ctx.lineWidth = 0.7;
+        ctx.strokeRect(-pw / 2, -ph / 2, pw, ph);
+        ctx.beginPath();
+        for (let ln = -2; ln <= 2; ln++) {
+          const ly = ln * (ph * 0.16);
+          ctx.moveTo(-pw * 0.32, ly);
+          ctx.lineTo(pw * (ln === 2 ? 0.1 : 0.32), ly);
+        }
+        ctx.stroke();
       } else if (kind === "leaf") {
         ctx.beginPath();
         ctx.moveTo(0, -it.size);
@@ -465,6 +494,293 @@ function startEmbers(
   };
 }
 
+/** World Poetry Day: Flowing silk calligraphy ribbons curling across the screen */
+function startCalligraphyInk(
+  ctx: CanvasRenderingContext2D,
+  w: () => number,
+  h: () => number,
+  palette: ReadonlyArray<string>,
+  isLight: boolean,
+  isMobile: boolean,
+) {
+  const ribbons = Array.from({ length: isMobile ? 4 : 6 }, (_, i) => ({
+    yFrac: 0.22 + (i / (isMobile ? 4 : 6)) * 0.56,
+    amp: 26 + (i % 3) * 16,
+    freq: 1.4 + (i % 2) * 0.6,
+    phase: i * 1.1,
+    color: palette[i % palette.length],
+    delay: i * 260,
+  }));
+  return (elapsed: number) => {
+    const cw = w(), ch = h();
+    const fadeOut = elapsed > 5600 ? Math.max(0, 1 - (elapsed - 5600) / 1600) : 1;
+    const t = elapsed / 1000;
+    ctx.save();
+    for (const r of ribbons) {
+      if (elapsed < r.delay) continue;
+      const p = Math.min(1, (elapsed - r.delay) / 2600);
+      const ease = 1 - Math.pow(1 - p, 2.4);
+      const endX = cw * ease;
+      ctx.strokeStyle = r.color;
+      ctx.globalAlpha = (isLight ? 0.36 : 0.42) * fadeOut;
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      for (let x = 0; x <= endX; x += 10) {
+        const u = x / Math.max(1, cw);
+        const y = r.yFrac * ch + Math.sin(u * Math.PI * 2 * r.freq + t * 0.8 + r.phase) * r.amp;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+}
+
+/** International Museum Day: Soft gallery spotlight shafts & drifting antique gold-leaf dust */
+function startGildedMotes(
+  ctx: CanvasRenderingContext2D,
+  w: () => number,
+  h: () => number,
+  palette: ReadonlyArray<string>,
+  isLight: boolean,
+  isMobile: boolean,
+) {
+  const motes = Array.from({ length: isMobile ? 36 : 64 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    vx: (Math.random() - 0.5) * 0.015,
+    vy: -0.012 - Math.random() * 0.018,
+    size: 1.2 + Math.random() * 2.4,
+    phase: Math.random() * Math.PI * 2,
+    color: palette[Math.floor(Math.random() * palette.length)],
+  }));
+  return (elapsed: number, dt: number) => {
+    const cw = w(), ch = h();
+    const t = elapsed / 1000;
+    const fadeOut = elapsed > 5600 ? Math.max(0, 1 - (elapsed - 5600) / 1600) : 1;
+    // Diagonal gallery sunbeam shafts
+    ctx.save();
+    for (let b = 0; b < 3; b++) {
+      const bx = cw * (0.2 + b * 0.3);
+      const grad = ctx.createLinearGradient(bx, 0, bx + 140, ch * 0.85);
+      grad.addColorStop(0, isLight ? "rgba(212,172,88,0.16)" : "rgba(244,213,141,0.12)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.globalAlpha = fadeOut;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(bx - 55, 0);
+      ctx.lineTo(bx + 55, 0);
+      ctx.lineTo(bx + 210, ch);
+      ctx.lineTo(bx + 45, ch);
+      ctx.closePath();
+      ctx.fill();
+    }
+    for (const m of motes) {
+      m.x = (m.x + m.vx * dt + 1) % 1;
+      m.y = (m.y + m.vy * dt + 1) % 1;
+      const tw = 0.45 + 0.55 * Math.sin(t * 2.8 + m.phase);
+      ctx.globalAlpha = tw * (isLight ? 0.65 : 0.8) * fadeOut;
+      ctx.fillStyle = m.color;
+      ctx.beginPath();
+      ctx.arc(m.x * cw, m.y * ch, m.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  };
+}
+
+/** World Ocean Day: Rising sea-glass bubbles & gentle caustic wave shimmer */
+function startOceanRipples(
+  ctx: CanvasRenderingContext2D,
+  w: () => number,
+  h: () => number,
+  palette: ReadonlyArray<string>,
+  isLight: boolean,
+  isMobile: boolean,
+) {
+  const bubbles = Array.from({ length: isMobile ? 24 : 42 }, (_, i) => ({
+    x: Math.random(),
+    y: 0.72 + Math.random() * 0.55,
+    vy: 0.08 + Math.random() * 0.08,
+    sway: 0.015 + Math.random() * 0.025,
+    phase: Math.random() * Math.PI * 2,
+    r: 3 + Math.random() * 7.5,
+    color: palette[i % palette.length],
+  }));
+  return (elapsed: number, dt: number) => {
+    const cw = w(), ch = h();
+    const t = elapsed / 1000;
+    const fadeOut = elapsed > 5600 ? Math.max(0, 1 - (elapsed - 5600) / 1600) : 1;
+    ctx.save();
+    for (let k = 0; k < 3; k++) {
+      ctx.strokeStyle = palette[k % palette.length];
+      ctx.globalAlpha = (isLight ? 0.22 : 0.24) * fadeOut;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let x = 0; x <= cw; x += 14) {
+        const y = ch * (0.35 + k * 0.22) + Math.sin(x * 0.011 + t * (1.2 + k * 0.25) + k) * 14;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    for (const b of bubbles) {
+      b.y -= b.vy * dt;
+      if (b.y < -0.06) { b.y = 1.06; b.x = Math.random(); }
+      const bx = (b.x + Math.sin(t * 1.6 + b.phase) * b.sway) * cw;
+      const by = b.y * ch;
+      ctx.strokeStyle = b.color;
+      ctx.globalAlpha = (isLight ? 0.55 : 0.65) * fadeOut;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.arc(bx, by, b.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = b.color;
+      ctx.globalAlpha = 0.14 * fadeOut;
+      ctx.fill();
+    }
+    ctx.restore();
+  };
+}
+
+/** Day of Friendship: Luminous threads gently linking drifting stars into constellations */
+function startConstellations(
+  ctx: CanvasRenderingContext2D,
+  w: () => number,
+  h: () => number,
+  palette: ReadonlyArray<string>,
+  isLight: boolean,
+  isMobile: boolean,
+) {
+  const count = isMobile ? 22 : 34;
+  const stars = Array.from({ length: count }, (_, i) => ({
+    x: 0.08 + Math.random() * 0.84,
+    y: 0.12 + Math.random() * 0.72,
+    vx: (Math.random() - 0.5) * 0.022,
+    vy: (Math.random() - 0.5) * 0.018,
+    r: 1.8 + Math.random() * 2.1,
+    color: palette[i % palette.length],
+  }));
+  return (elapsed: number, dt: number) => {
+    const cw = w(), ch = h();
+    const fadeOut = elapsed > 5600 ? Math.max(0, 1 - (elapsed - 5600) / 1600) : 1;
+    const maxDist = Math.min(cw, ch) * (isMobile ? 0.28 : 0.22);
+    for (const s of stars) {
+      s.x += s.vx * dt; s.y += s.vy * dt;
+      if (s.x < 0.05 || s.x > 0.95) s.vx *= -1;
+      if (s.y < 0.08 || s.y > 0.88) s.vy *= -1;
+    }
+    ctx.save();
+    for (let i = 0; i < stars.length; i++) {
+      for (let j = i + 1; j < stars.length; j++) {
+        const ax = stars[i].x * cw, ay = stars[i].y * ch;
+        const bx = stars[j].x * cw, by = stars[j].y * ch;
+        const d = Math.hypot(ax - bx, ay - by);
+        if (d < maxDist) {
+          ctx.strokeStyle = stars[i].color;
+          ctx.globalAlpha = (1 - d / maxDist) * (isLight ? 0.36 : 0.42) * fadeOut;
+          ctx.lineWidth = 0.9;
+          ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+        }
+      }
+    }
+    for (const s of stars) {
+      ctx.globalAlpha = (isLight ? 0.85 : 0.92) * fadeOut;
+      ctx.fillStyle = s.color;
+      ctx.beginPath(); ctx.arc(s.x * cw, s.y * ch, s.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  };
+}
+
+/** World Photography Day: Soft golden aperture bokeh discs & delicate lens ring shimmer */
+function startApertureBokeh(
+  ctx: CanvasRenderingContext2D,
+  w: () => number,
+  h: () => number,
+  palette: ReadonlyArray<string>,
+  isLight: boolean,
+  isMobile: boolean,
+) {
+  const discs = Array.from({ length: isMobile ? 16 : 26 }, (_, i) => ({
+    x: 0.1 + Math.random() * 0.8,
+    y: 0.14 + Math.random() * 0.72,
+    r: (isMobile ? 16 : 24) + Math.random() * (isMobile ? 28 : 44),
+    vx: (Math.random() - 0.5) * 0.015,
+    vy: (Math.random() - 0.5) * 0.012,
+    phase: Math.random() * Math.PI * 2,
+    color: palette[i % palette.length],
+  }));
+  return (elapsed: number, dt: number) => {
+    const cw = w(), ch = h();
+    const t = elapsed / 1000;
+    const fadeOut = elapsed > 5600 ? Math.max(0, 1 - (elapsed - 5600) / 1600) : 1;
+    ctx.save();
+    for (const d of discs) {
+      d.x = (d.x + d.vx * dt + 1) % 1;
+      d.y = (d.y + d.vy * dt + 1) % 1;
+      const pulse = 0.72 + 0.28 * Math.sin(t * 1.4 + d.phase);
+      const dx = d.x * cw, dy = d.y * ch;
+      ctx.globalAlpha = pulse * (isLight ? 0.14 : 0.18) * fadeOut;
+      ctx.fillStyle = d.color;
+      ctx.beginPath(); ctx.arc(dx, dy, d.r * pulse, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = pulse * (isLight ? 0.34 : 0.42) * fadeOut;
+      ctx.strokeStyle = d.color;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+}
+
+/** World Science Day: Tilted elliptical atomic orbitals with glowing electrons */
+function startAtomicOrbitals(
+  ctx: CanvasRenderingContext2D,
+  w: () => number,
+  h: () => number,
+  palette: ReadonlyArray<string>,
+  isLight: boolean,
+  isMobile: boolean,
+) {
+  const tilts = [0, Math.PI / 3, (2 * Math.PI) / 3, Math.PI / 6];
+  return (elapsed: number) => {
+    const cw = w(), ch = h();
+    const cx = cw * 0.5, cy = ch * 0.44;
+    const rx = Math.min(cw, ch) * (isMobile ? 0.36 : 0.28);
+    const ry = rx * 0.36;
+    const t = elapsed / 1000;
+    const intro = Math.min(1, t / 1.0);
+    const fadeOut = elapsed > 5600 ? Math.max(0, 1 - (elapsed - 5600) / 1600) : 1;
+
+    ctx.save();
+    // Central soft nucleus glow
+    ctx.globalAlpha = intro * (isLight ? 0.65 : 0.85) * fadeOut;
+    ctx.fillStyle = palette[2];
+    ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+
+    tilts.forEach((tilt, i) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(tilt + t * 0.08 * (i % 2 === 0 ? 1 : -1));
+      ctx.strokeStyle = palette[i % palette.length];
+      ctx.globalAlpha = intro * (isLight ? 0.34 : 0.36) * fadeOut;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const a = t * (1.25 + i * 0.28) + i * 1.6;
+      const ex = Math.cos(a) * rx;
+      const ey = Math.sin(a) * ry;
+      ctx.globalAlpha = intro * 0.94 * fadeOut;
+      ctx.fillStyle = palette[i % palette.length];
+      ctx.beginPath(); ctx.arc(ex, ey, 3.8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    });
+    ctx.restore();
+  };
+}
+
 /** Christmas: Crystalline snow flurries + warm gold/berry bokeh starlight */
 function startChristmas(
   ctx: CanvasRenderingContext2D,
@@ -665,8 +981,32 @@ export function NewYearCelebration() {
       case "womens-day":
         step = startBotanicalDrift(ctx, getW, getH, palette, "mimosa", isMobile);
         break;
+      case "st-patricks":
+        step = startBotanicalDrift(ctx, getW, getH, palette, "shamrock", isMobile);
+        break;
+      case "world-book-day":
+        step = startBotanicalDrift(ctx, getW, getH, palette, "page", isMobile);
+        break;
       case "earth-day":
         step = startBotanicalDrift(ctx, getW, getH, palette, "leaf", isMobile);
+        break;
+      case "poetry-day":
+        step = startCalligraphyInk(ctx, getW, getH, palette, isLight, isMobile);
+        break;
+      case "museum-day":
+        step = startGildedMotes(ctx, getW, getH, palette, isLight, isMobile);
+        break;
+      case "ocean-day":
+        step = startOceanRipples(ctx, getW, getH, palette, isLight, isMobile);
+        break;
+      case "friendship-day":
+        step = startConstellations(ctx, getW, getH, palette, isLight, isMobile);
+        break;
+      case "photography-day":
+        step = startApertureBokeh(ctx, getW, getH, palette, isLight, isMobile);
+        break;
+      case "science-day":
+        step = startAtomicOrbitals(ctx, getW, getH, palette, isLight, isMobile);
         break;
       case "pi-day":
         step = startPiOrbits(ctx, getW, getH, palette, isLight, isMobile);
