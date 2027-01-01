@@ -1,5 +1,6 @@
 export type FestivalId =
   | "new-year"
+  | "lunar-new-year"
   | "valentines"
   | "womens-day"
   | "pi-day"
@@ -18,6 +19,40 @@ export type FestivalId =
   | "science-day"
   | "christmas";
 
+/** Verified Lunar New Year dates (month is 0-indexed) */
+const LUNAR_NEW_YEAR_DATES: Readonly<Record<number, readonly [number, number]>> = {
+  2027: [1, 6],  // Feb 6 — Year of the Goat
+  2028: [0, 26], // Jan 26 — Year of the Monkey
+  2029: [1, 13], // Feb 13 — Year of the Rooster
+  2030: [1, 3],  // Feb 3 — Year of the Dog
+  2031: [0, 23], // Jan 23 — Year of the Pig
+  2032: [1, 11], // Feb 11 — Year of the Rat
+  2033: [0, 31], // Jan 31 — Year of the Ox
+  2034: [1, 19], // Feb 19 — Year of the Tiger
+  2035: [1, 8],  // Feb 8 — Year of the Rabbit
+};
+
+const ZODIAC_ANIMALS: ReadonlyArray<{ name: string; hanzi: string }> = [
+  { name: "Rat", hanzi: "鼠" },
+  { name: "Ox", hanzi: "牛" },
+  { name: "Tiger", hanzi: "虎" },
+  { name: "Rabbit", hanzi: "兔" },
+  { name: "Dragon", hanzi: "龙" },
+  { name: "Snake", hanzi: "蛇" },
+  { name: "Horse", hanzi: "马" },
+  { name: "Goat", hanzi: "羊" },
+  { name: "Monkey", hanzi: "猴" },
+  { name: "Rooster", hanzi: "鸡" },
+  { name: "Dog", hanzi: "狗" },
+  { name: "Pig", hanzi: "猪" },
+];
+
+export function getLunarZodiac(year: number): { name: string; hanzi: string } {
+  // 2020 was Year of the Rat (index 0); 2027 -> index 7 (Goat)
+  const idx = (((year - 2020) % 12) + 12) % 12;
+  return ZODIAC_ANIMALS[idx];
+}
+
 export interface FestivalSpec {
   id: FestivalId;
   symbol: string;
@@ -25,9 +60,11 @@ export interface FestivalSpec {
   accentLight: string;
   paletteDark: ReadonlyArray<string>;
   paletteLight: ReadonlyArray<string>;
+  /** True when upgraded to a dedicated 4-second full-screen hero intro scene */
+  isCinemaIntro?: boolean;
   /** Duration in ms before gently fading out */
   durationMs: number;
-  matches: (month: number, day: number) => boolean;
+  matches: (month: number, day: number, year: number) => boolean;
   label: (year: number, month: number, day: number) => {
     eyebrow: string;
     title: string;
@@ -48,6 +85,27 @@ export const FESTIVALS: ReadonlyArray<FestivalSpec> = [
       m === 11
         ? { eyebrow: `${y} → ${y + 1}`, title: "Happy New Year’s Eve" }
         : { eyebrow: `${y}`, title: "Happy New Year" },
+  },
+  {
+    id: "lunar-new-year",
+    symbol: "羊",
+    accentDark: "#E8C06A",
+    accentLight: "#B68020",
+    paletteDark: ["#E8C06A", "#7A1616", "#FFF0C8"],
+    paletteLight: ["#B68020", "#6B1212", "#FFF0C8"],
+    isCinemaIntro: true,
+    durationMs: 4200,
+    matches: (m, d, y) => {
+      const target = LUNAR_NEW_YEAR_DATES[y];
+      return Boolean(target && target[0] === m && target[1] === d);
+    },
+    label: (y) => {
+      const z = getLunarZodiac(y);
+      return {
+        eyebrow: `${y} · YEAR OF THE ${z.name.toUpperCase()}`,
+        title: "Happy Lunar New Year",
+      };
+    },
   },
   {
     id: "valentines",
@@ -287,7 +345,7 @@ export function getActiveFestival(): ActiveFestival | null {
     };
   }
 
-  const todayMatch = FESTIVALS.find((f) => f.matches(month, day));
+  const todayMatch = FESTIVALS.find((f) => f.matches(month, day, year));
   if (!todayMatch) return null;
 
   const lbl = todayMatch.label(year, month, day);

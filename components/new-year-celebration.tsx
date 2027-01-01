@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getActiveFestival,
   type ActiveFestival,
   type FestivalId,
 } from "@/data/festivals";
+import { FestivalIntroPlayer } from "./festival-intro-player";
 
 const SESSION_KEY_PREFIX = "shuv_fest_seen_v1";
 
@@ -859,12 +860,18 @@ export function NewYearCelebration() {
     if (doneTimerRef.current) { window.clearTimeout(doneTimerRef.current); doneTimerRef.current = null; }
   };
 
-  const dismiss = () => {
+  const dismiss = useCallback(() => {
     clearTimers();
     isPlayingRef.current = false;
     setPhase((p) => (p === "idle" || p === "done" ? p : "exiting"));
     doneTimerRef.current = window.setTimeout(() => setPhase("idle"), 620);
-  };
+  }, []);
+
+  const finishCinema = useCallback(() => {
+    clearTimers();
+    isPlayingRef.current = false;
+    setPhase("idle");
+  }, []);
 
   useEffect(() => {
     const active = getActiveFestival();
@@ -910,14 +917,17 @@ export function NewYearCelebration() {
         setRunId((n) => n + 1);
         setPhase("playing");
 
-        exitTimerRef.current = window.setTimeout(() => {
-          if (cancelled) return;
-          isPlayingRef.current = false;
-          setPhase("exiting");
-          doneTimerRef.current = window.setTimeout(() => {
-            if (!cancelled) setPhase("idle");
-          }, 720);
-        }, active.spec.durationMs);
+        // Full-screen cinema intros control their own exact 4s enter -> action -> hold -> reveal timing.
+        if (!active.spec.isCinemaIntro) {
+          exitTimerRef.current = window.setTimeout(() => {
+            if (cancelled) return;
+            isPlayingRef.current = false;
+            setPhase("exiting");
+            doneTimerRef.current = window.setTimeout(() => {
+              if (!cancelled) setPhase("idle");
+            }, 720);
+          }, active.spec.durationMs);
+        }
       });
     };
 
@@ -949,7 +959,7 @@ export function NewYearCelebration() {
   }, []);
 
   useEffect(() => {
-    if (!festival || (phase !== "playing" && phase !== "exiting")) return;
+    if (!festival || festival.spec.isCinemaIntro || (phase !== "playing" && phase !== "exiting")) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -1057,6 +1067,16 @@ export function NewYearCelebration() {
   }, [festival, phase, runId, isLight]);
 
   if (!festival || phase === "idle" || phase === "done") return null;
+
+  if (festival.spec.isCinemaIntro) {
+    return (
+      <FestivalIntroPlayer
+        key={runId}
+        festival={festival}
+        onComplete={finishCinema}
+      />
+    );
+  }
 
   const accent = isLight ? festival.spec.accentLight : festival.spec.accentDark;
 
