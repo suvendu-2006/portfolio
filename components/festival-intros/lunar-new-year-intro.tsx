@@ -173,8 +173,8 @@ function DoorKnocker({ side }: { side: "left" | "right" }) {
   return (
     <div
       aria-hidden="true"
-      className={`absolute top-[52%] -translate-y-1/2 ${
-        side === "left" ? "right-4 sm:right-8" : "left-4 sm:left-8"
+      className={`absolute top-[42%] -translate-y-1/2 ${
+        side === "left" ? "right-24 sm:right-40" : "left-24 sm:left-40"
       }`}
     >
       <div className="relative flex size-10 items-center justify-center rounded-full border-2 border-[#D9AA4A]/85 bg-[radial-gradient(circle_at_35%_30%,#F2CB70,#9A6A18_70%,#4D3206)] shadow-[0_6px_14px_rgba(0,0,0,0.45)] sm:size-12">
@@ -230,18 +230,29 @@ export function LunarNewYearIntro({
         {/* Recessed classical palace panel frame */}
         <div
           aria-hidden="true"
-          className="absolute inset-4 rounded-sm border border-[#C99B3E]/25 sm:inset-10"
+          className="absolute inset-4 rounded-sm border border-[#C99B3E]/[0.28] sm:inset-10"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-7 rounded-sm border border-[#C99B3E]/12 sm:inset-14"
+          className="absolute inset-7 rounded-sm border border-[#C99B3E]/[0.14] sm:inset-14"
         />
-        {/* Antique brass studs along door edge */}
+        {/* Antique brass studs framing the top & bottom of the seam (clear of medallion) */}
         <div
           aria-hidden="true"
-          className="absolute right-2 top-[18%] hidden flex-col gap-14 sm:flex"
+          className="absolute right-3 top-[12%] z-10 hidden flex-col gap-7 sm:flex"
         >
-          {[0, 1, 2, 3].map((i) => (
+          {[0, 1].map((i) => (
+            <span
+              key={i}
+              className="size-2.5 rounded-full bg-[radial-gradient(circle_at_35%_30%,#F2CB70,#8A5B14)] shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
+            />
+          ))}
+        </div>
+        <div
+          aria-hidden="true"
+          className="absolute bottom-[12%] right-3 z-10 hidden flex-col gap-7 sm:flex"
+        >
+          {[0, 1].map((i) => (
             <span
               key={i}
               className="size-2.5 rounded-full bg-[radial-gradient(circle_at_35%_30%,#F2CB70,#8A5B14)] shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
@@ -259,16 +270,16 @@ export function LunarNewYearIntro({
 
         {/* Left Half of the Gold Paper-Cut Medallion (rides door cleanly when opening!) */}
         <div
-          className="pointer-events-none absolute right-0 top-[44%] h-[168px] w-[84px] -translate-y-1/2 overflow-hidden sm:h-[212px] sm:w-[106px]"
+          className="pointer-events-none absolute right-0 top-[42%] z-20 h-[180px] w-[90px] overflow-hidden sm:h-[224px] sm:w-[112px]"
           style={{
             transformOrigin: "right center",
             transform: `translateY(-50%) scaleX(${unfolded ? 1 : 0})`,
             opacity: unfolded ? 1 : 0,
             transition:
-              "transform 950ms cubic-bezier(0.22, 1, 0.36, 1) 180ms, opacity 500ms ease 180ms",
+              "transform 680ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms ease",
           }}
         >
-          <div className="absolute right-[-84px] top-0 h-[168px] w-[168px] sm:right-[-106px] sm:h-[212px] sm:w-[212px]">
+          <div className="absolute right-[-90px] top-0 h-[180px] w-[180px] sm:right-[-112px] sm:h-[224px] sm:w-[224px]">
             <ZodiacPaperCut year={year} />
           </div>
         </div>
@@ -289,18 +300,29 @@ export function LunarNewYearIntro({
         {/* Recessed classical palace panel frame */}
         <div
           aria-hidden="true"
-          className="absolute inset-4 rounded-sm border border-[#C99B3E]/25 sm:inset-10"
+          className="absolute inset-4 rounded-sm border border-[#C99B3E]/[0.28] sm:inset-10"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-7 rounded-sm border border-[#C99B3E]/12 sm:inset-14"
+          className="absolute inset-7 rounded-sm border border-[#C99B3E]/[0.14] sm:inset-14"
         />
-        {/* Antique brass studs along door edge */}
+        {/* Antique brass studs framing the top & bottom of the seam (clear of medallion) */}
         <div
           aria-hidden="true"
-          className="absolute left-2 top-[18%] hidden flex-col gap-14 sm:flex"
+          className="absolute left-3 top-[12%] z-10 hidden flex-col gap-7 sm:flex"
         >
-          {[0, 1, 2, 3].map((i) => (
+          {[0, 1].map((i) => (
+            <span
+              key={i}
+              className="size-2.5 rounded-full bg-[radial-gradient(circle_at_35%_30%,#F2CB70,#8A5B14)] shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
+            />
+          ))}
+        </div>
+        <div
+          aria-hidden="true"
+          className="absolute bottom-[12%] left-3 z-10 hidden flex-col gap-7 sm:flex"
+        >
+          {[0, 1].map((i) => (
             <span
               key={i}
               className="size-2.5 rounded-full bg-[radial-gradient(circle_at_35%_30%,#F2CB70,#8A5B14)] shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
@@ -318,16 +340,16 @@ export function LunarNewYearIntro({
 
         {/* Right Half of the Gold Paper-Cut Medallion (rides door cleanly when opening!) */}
         <div
-          className="pointer-events-none absolute left-0 top-[44%] h-[168px] w-[84px] -translate-y-1/2 overflow-hidden sm:h-[212px] sm:w-[106px]"
+          className="pointer-events-none absolute left-0 top-[42%] z-20 h-[180px] w-[90px] overflow-hidden sm:h-[224px] sm:w-[112px]"
           style={{
             transformOrigin: "left center",
             transform: `translateY(-50%) scaleX(${unfolded ? 1 : 0})`,
             opacity: unfolded ? 1 : 0,
             transition:
-              "transform 950ms cubic-bezier(0.22, 1, 0.36, 1) 180ms, opacity 500ms ease 180ms",
+              "transform 680ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms ease",
           }}
         >
-          <div className="absolute left-[-84px] top-0 h-[168px] w-[168px] sm:left-[-106px] sm:h-[212px] sm:w-[212px]">
+          <div className="absolute left-[-90px] top-0 h-[180px] w-[180px] sm:left-[-112px] sm:h-[224px] sm:w-[224px]">
             <ZodiacPaperCut year={year} />
           </div>
         </div>
